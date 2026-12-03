@@ -1,5 +1,6 @@
 # کاغذافزار (Paperbender) — نبرد اوریگامی‌ها | Origami Clash
-![Uploading kaghazafzar-2.jpg…]()
+<img width="2752" height="1536" alt="kaghazafzar-2" src="https://github.com/user-attachments/assets/4c4603d6-f543-43a9-bc51-f7932cd47c03" />
+
 
 > **دو زبانه (فارسی / English)** — برای نسخه انگلیسی به پایین صفحه مراجعه کنید.
 
