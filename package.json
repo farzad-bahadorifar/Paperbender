@@ -5,6 +5,7 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "build:edge": "npm run build -- --configuration production && node scripts/build-arvan-worker.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },

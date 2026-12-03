@@ -1,9 +1,12 @@
 /**
- * ArvanCloud Edge Compute Worker for Paperbender (کاغذافزار)
- * - GET  /api/edge/daily       -> Daily synchronized desk tip & challenge rule
- * - POST /api/edge/score       -> Anti-cheat validation + difficulty-scoped leaderboard submission
- * - GET  /api/edge/leaderboard -> Top tactical scores (optional ?difficulty=easy|normal|hard)
+ * ArvanCloud Edge Compute Lightweight Proxy + Leaderboard Worker (~5 KB)
+ * - Use `dist/paperbender-arvan-edge.js` for 100% self-contained single-file hosting,
+ *   OR use this lightweight `edge/worker.js` if you want static assets proxied from
+ *   GitHub Pages while running Edge Leaderboard + Anti-Cheat + Daily Challenge on ArvanEdge.
  */
+'use strict';
+
+const PAGES_ORIGIN = 'https://farzad-bahadorifar.github.io/Paperbender';
 
 const DAILY_RULES = [
   {
@@ -25,17 +28,20 @@ const DAILY_RULES = [
 
 const memoryLeaderboards = { easy: [], normal: [], hard: [] };
 
-function corsHeaders() {
+function corsHeaders(extra = {}) {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
-    'Content-Type': 'application/json; charset=utf-8',
+    ...extra,
   };
 }
 
 function jsonResponse(payload, status = 200) {
-  return new Response(JSON.stringify(payload), { status, headers: corsHeaders() });
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' }),
+  });
 }
 
 function normalizeDiff(diff) {
@@ -50,7 +56,7 @@ function validateMatchSummary(body) {
   const crumpled = Number(body.enemyUnitsCrumpled);
   const objSeconds = Number(body.objectiveControlSeconds);
 
-  if (!Number.isFinite(duration) || duration < 8 || duration > 3600) return 'Invalid duration';
+  if (!Number.isFinite(duration) || duration < 5 || duration > 3600) return 'Invalid duration';
   if (!Number.isFinite(score) || score < 0 || score > 25000) return 'Score out of bounds';
   if (!Number.isFinite(folded) || folded < 0 || folded > 500) return 'Invalid unit count';
   if (!Number.isFinite(crumpled) || crumpled < 0 || crumpled > 500) return 'Invalid defeated count';
@@ -67,94 +73,96 @@ function validateMatchSummary(body) {
   return null;
 }
 
-async function readAllLeaderboards(env) {
-  if (env && env.PAPERBENDER_KV) {
-    const raw = await env.PAPERBENDER_KV.get('leaderboard_v2');
-    return raw ? JSON.parse(raw) : { easy: [], normal: [], hard: [] };
+async function handleRequest(request) {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders() });
   }
-  return memoryLeaderboards;
+
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+
+  if (path === '/api/edge/daily' && request.method === 'GET') {
+    const dayIdx = new Date().getUTCDate() % DAILY_RULES.length;
+    const bestScore = Math.max(
+      memoryLeaderboards.easy[0]?.score || 0,
+      memoryLeaderboards.normal[0]?.score || 0,
+      memoryLeaderboards.hard[0]?.score || 0
+    );
+    return jsonResponse({ ...DAILY_RULES[dayIdx], bestScore, source: 'edge' });
+  }
+
+  if (path === '/api/edge/leaderboard' && request.method === 'GET') {
+    const diffParam = url.searchParams.get('difficulty');
+    if (diffParam === 'easy' || diffParam === 'normal' || diffParam === 'hard') {
+      return jsonResponse((memoryLeaderboards[diffParam] || []).slice(0, 20));
+    }
+    const merged = [
+      ...memoryLeaderboards.easy,
+      ...memoryLeaderboards.normal,
+      ...memoryLeaderboards.hard,
+    ]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 20);
+    return jsonResponse(merged);
+  }
+
+  if (path === '/api/edge/score' && request.method === 'POST') {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: 'Malformed JSON' }, 400);
+    }
+
+    const validationError = validateMatchSummary(body);
+    if (validationError) return jsonResponse({ error: validationError }, 422);
+
+    const diff = normalizeDiff(body.difficulty);
+    const list = memoryLeaderboards[diff];
+    const prevBest = list.length > 0 ? list[0].score : 0;
+
+    const entry = {
+      playerName: String(body.playerName || 'فرمانده مهمان').slice(0, 24),
+      commanderId: String(body.commanderId || 'fan_gust'),
+      difficulty: diff,
+      score: Math.round(Number(body.tacticalScore)),
+      durationSeconds: Math.round(Number(body.durationSeconds)),
+      createdAt: Date.now(),
+    };
+
+    list.push(entry);
+    list.sort((a, b) => b.score - a.score);
+    memoryLeaderboards[diff] = list.slice(0, 20);
+
+    return jsonResponse({
+      saved: true,
+      isNewRecord: entry.score > prevBest,
+      bestScore: memoryLeaderboards[diff][0]?.score ?? entry.score,
+      source: 'edge',
+    });
+  }
+
+  // Proxy static assets cleanly from GitHub Pages with base-path rewrite
+  const upstreamPath = path === '/' ? '/index.html' : path;
+  const upstreamRes = await fetch(`${PAGES_ORIGIN}${upstreamPath}`);
+  const headers = new Headers(upstreamRes.headers);
+  headers.delete('content-security-policy');
+
+  if (upstreamPath === '/index.html') {
+    let html = await upstreamRes.text();
+    html = html.replace('<base href="/Paperbender/">', '<base href="/">');
+    return new Response(html, {
+      status: upstreamRes.status,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    });
+  }
+
+  return new Response(upstreamRes.body, {
+    status: upstreamRes.status,
+    headers,
+  });
 }
 
-async function writeAllLeaderboards(env, data) {
-  if (env && env.PAPERBENDER_KV) {
-    await env.PAPERBENDER_KV.put('leaderboard_v2', JSON.stringify(data));
-    return;
-  }
-  memoryLeaderboards.easy = data.easy;
-  memoryLeaderboards.normal = data.normal;
-  memoryLeaderboards.hard = data.hard;
-}
-
-export default {
-  async fetch(request, env) {
-    if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: corsHeaders() });
-    }
-
-    const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, '');
-
-    if (request.method === 'GET' && path.endsWith('/daily')) {
-      const dayIdx = new Date().getUTCDate() % DAILY_RULES.length;
-      const all = await readAllLeaderboards(env);
-      const bestScore = Math.max(
-        all.easy[0]?.score || 0,
-        all.normal[0]?.score || 0,
-        all.hard[0]?.score || 0
-      );
-      return jsonResponse({ ...DAILY_RULES[dayIdx], bestScore, source: 'edge' });
-    }
-
-    if (request.method === 'GET' && path.endsWith('/leaderboard')) {
-      const diffParam = url.searchParams.get('difficulty');
-      const all = await readAllLeaderboards(env);
-      if (diffParam === 'easy' || diffParam === 'normal' || diffParam === 'hard') {
-        return jsonResponse((all[diffParam] || []).slice(0, 20));
-      }
-      const merged = [...(all.easy || []), ...(all.normal || []), ...(all.hard || [])]
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 20);
-      return jsonResponse(merged);
-    }
-
-    if (request.method === 'POST' && path.endsWith('/score')) {
-      let body;
-      try {
-        body = await request.json();
-      } catch {
-        return jsonResponse({ error: 'Malformed JSON' }, 400);
-      }
-
-      const validationError = validateMatchSummary(body);
-      if (validationError) return jsonResponse({ error: validationError }, 422);
-
-      const diff = normalizeDiff(body.difficulty);
-      const all = await readAllLeaderboards(env);
-      const list = all[diff] || [];
-      const prevBest = list.length > 0 ? list[0].score : 0;
-
-      const entry = {
-        playerName: String(body.playerName || 'فرمانده مهمان').slice(0, 24),
-        commanderId: String(body.commanderId || 'fan_gust'),
-        difficulty: diff,
-        score: Math.round(Number(body.tacticalScore)),
-        durationSeconds: Math.round(Number(body.durationSeconds)),
-        createdAt: Date.now(),
-      };
-
-      list.push(entry);
-      list.sort((a, b) => b.score - a.score);
-      all[diff] = list.slice(0, 20);
-      await writeAllLeaderboards(env, all);
-
-      return jsonResponse({
-        saved: true,
-        isNewRecord: entry.score > prevBest,
-        bestScore: all[diff][0]?.score ?? entry.score,
-        source: 'edge',
-      });
-    }
-
-    return jsonResponse({ error: 'Not Found' }, 404);
-  },
-};
+addEventListener('fetch', (event) => {
+  event.respondWith(handleRequest(event.request));
+});

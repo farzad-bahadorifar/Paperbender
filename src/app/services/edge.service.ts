@@ -55,7 +55,11 @@ export class EdgeService {
   private getEdgeBaseUrl(): string | null {
     const win = window as Window & { __PAPERBENDER_EDGE_URL__?: string };
     const url = win.__PAPERBENDER_EDGE_URL__?.trim();
-    return url ? url.replace(/\/+$/, '') : null;
+    if (url) return url.replace(/\/+$/, '');
+    if (typeof window !== 'undefined' && window.location.hostname.endsWith('.arvanedge.ir')) {
+      return '/api/edge';
+    }
+    return null;
   }
 
   getSavedPlayerName(): string {
