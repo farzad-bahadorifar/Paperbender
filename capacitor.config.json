@@ -1,0 +1,9 @@
+{
+  "appId": "ir.paperbender.kaghazafzar",
+  "appName": "کاغذافزار",
+  "webDir": "dist/paperbender/browser",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}
