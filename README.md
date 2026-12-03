@@ -1,4 +1,5 @@
 # کاغذافزار (Paperbender) — نبرد اوریگامی‌ها | Origami Clash
+![Uploading kaghazafzar-2.jpg…]()
 
 > **دو زبانه (فارسی / English)** — برای نسخه انگلیسی به پایین صفحه مراجعه کنید.
 
