@@ -1,6 +1,11 @@
 <div
-  dir="rtl"
-  class="h-[100dvh] w-screen overflow-hidden select-none flex flex-col bg-[#EAE2CF] text-[#292524]"
+  [dir]="i18n.isRtl() ? 'rtl' : 'ltr'"
+  class="overflow-hidden select-none flex flex-col bg-[#F6F1E5] text-[#292524]"
+  [class]="
+    isPortraitMobile()
+      ? 'fixed top-0 left-0 w-[100dvh] h-[100dvw] origin-top-left [transform:translateX(100dvw)_rotate(90deg)]'
+      : 'h-[100dvh] w-screen'
+  "
 >
   @if (hud(); as h) {
     <app-top-status-bar
@@ -11,6 +16,8 @@
       (openHelp)="openHelp()"
       (togglePause)="togglePause()"
       (restart)="restartMatch()"
+      (openMenu)="openMenuOrPause()"
+      (toggleLang)="toggleLang()"
     />
   }
 
@@ -21,21 +28,30 @@
       class="block w-full h-full touch-none cursor-crosshair"
     ></canvas>
 
-    <!-- START OVERLAY -->
+    <!-- CLEAN UNCLUTTERED START OVERLAY -->
     @if (hud()?.status === 'start') {
       <div class="absolute inset-0 bg-[#292524]/45 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4 z-30 overflow-y-auto">
-        <div class="w-full max-w-2xl bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-3 sm:p-5 shadow-[6px_6px_0px_#292524] my-auto max-h-[96%] overflow-y-auto">
-          <div class="text-center mb-2.5">
+        <div class="w-full max-w-2xl bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-3 sm:p-5 shadow-[6px_6px_0px_#292524] my-auto max-h-[96%] overflow-y-auto relative">
+          <!-- Top Corner Language Switcher -->
+          <button
+            type="button"
+            (click)="toggleLang()"
+            class="absolute top-3 left-3 px-2 py-1 bg-[#EAE2CF] hover:bg-[#DDD3BA] border border-[#292524] rounded text-[11px] font-black text-[#292524] shadow-[1px_1px_0px_#292524] cursor-pointer"
+          >
+            {{ i18n.lang() === 'fa' ? 'English' : 'فارسی' }}
+          </button>
+
+          <div class="text-center mb-3">
             <h1 class="text-2xl sm:text-4xl font-black text-[#1E3A8A] tracking-tight">
-              کاغذافزار
+              {{ i18n.t().title }}
             </h1>
             <p class="text-xs sm:text-sm font-semibold text-[#57534E] mt-0.5">
-              نبرد اوریگامی‌ها
+              {{ i18n.t().subtitle }}
             </p>
           </div>
 
           <!-- Mode Switch + AI Difficulty -->
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 p-2 bg-[#F6F1E5] border border-[#292524] rounded-md">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3 p-2 bg-[#F6F1E5] border border-[#292524] rounded-md">
             <div class="flex items-center gap-1.5">
               <button
                 type="button"
@@ -49,7 +65,7 @@
                   <path d="M15 2v2" /><path d="M15 20v2" /><path d="M2 15h2" /><path d="M2 9h2" />
                   <path d="M20 15h2" /><path d="M20 9h2" /><path d="M9 2v2" /><path d="M9 20v2" />
                 </svg>
-                <span>تک‌نفره (هوش مصنوعی)</span>
+                <span>{{ i18n.t().mode1p }}</span>
               </button>
 
               <button
@@ -64,13 +80,13 @@
                   <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
                   <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                 </svg>
-                <span>۲ نفره آفلاین</span>
+                <span>{{ i18n.t().mode2p }}</span>
               </button>
             </div>
 
             @if (mode() === '1p') {
               <div class="flex items-center gap-1">
-                <span class="text-[11px] font-bold text-[#57534E] ml-0.5">سختی:</span>
+                <span class="text-[11px] font-bold text-[#57534E]">{{ i18n.t().difficultyLabel }}</span>
                 @for (did of difficultyOrder; track did) {
                   <button
                     type="button"
@@ -84,48 +100,48 @@
                         : 'bg-[#FAF6EC] text-[#292524]'
                     "
                   >
-                    {{ difficulties[did].nameFa }}@if (did === 'hard') { (×۱.۳) }
+                    {{ i18n.diff(did) }}@if (did === 'hard') { (×{{ i18n.num('1.3') }}) }
                   </button>
                 }
               </div>
             }
           </div>
 
-          <div class="mb-2.5">
-            <app-quick-battle-guide />
-          </div>
-
           <!-- Commander Selector -->
-          <div class="mb-2.5">
+          <div class="mb-3">
             <div class="text-xs font-extrabold text-[#1E3A8A] mb-1.5">
-              {{ mode() === '2p' ? 'انتخاب فرمانده بازیکن ۱ (آبی - چپ):' : 'انتخاب فرمانده (با مزیت دائمی + ابرقدرت):' }}
+              {{ mode() === '2p' ? i18n.t().commanderP1 : i18n.t().commander1p }}
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div
+              class="grid gap-2"
+              [class]="isPortraitMobile() ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-3'"
+            >
               @for (cid of commanderOrder; track cid) {
                 <button
                   type="button"
                   (click)="p1Commander.set(cid)"
-                  class="p-2 rounded-md border-2 text-right transition-all cursor-pointer"
+                  class="p-2 rounded-md border-2 transition-all cursor-pointer"
                   [class]="
-                    p1Commander() === cid
+                    (i18n.isRtl() ? 'text-right ' : 'text-left ') +
+                    (p1Commander() === cid
                       ? 'bg-blue-50 border-[#1D4ED8] shadow-[2px_2px_0px_#1D4ED8]'
-                      : 'bg-[#F6F1E5] border-[#292524] hover:bg-white'
+                      : 'bg-[#F6F1E5] border-[#292524] hover:bg-white')
                   "
                 >
                   <div class="flex items-center gap-1.5 mb-1">
                     <app-commander-emblem [id]="cid" svgClass="w-7 h-7 shrink-0" />
                     <div class="min-w-0">
-                      <div class="text-xs font-black text-[#292524]">{{ commanders[cid].nameFa }}</div>
+                      <div class="text-xs font-black text-[#292524]">{{ i18n.commander(cid).name }}</div>
                       <div class="text-[10px] font-bold text-[#1D4ED8] truncate">
-                        {{ commanders[cid].powerNameFa }}
+                        {{ i18n.commander(cid).power }}
                       </div>
                     </div>
                   </div>
                   <p class="text-[10px] text-[#292524] font-semibold leading-snug mb-0.5">
-                    ✦ {{ commanders[cid].passiveFa }}
+                    ✦ {{ i18n.commander(cid).passive }}
                   </p>
                   <p class="text-[10px] text-[#57534E] leading-snug">
-                    {{ commanders[cid].powerDescFa }}
+                    {{ i18n.commander(cid).powerDesc }}
                   </p>
                 </button>
               }
@@ -133,49 +149,50 @@
           </div>
 
           @if (mode() === '2p') {
-            <div class="mb-2.5">
+            <div class="mb-3">
               <div class="text-xs font-extrabold text-[#B91C1C] mb-1.5">
-                انتخاب فرمانده بازیکن ۲ (قرمز - راست):
+                {{ i18n.t().commanderP2 }}
               </div>
               <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
                 @for (cid of commanderOrder; track cid) {
                   <button
                     type="button"
                     (click)="p2Commander.set(cid)"
-                    class="p-1.5 sm:p-2 rounded-md border-2 text-right transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5"
+                    class="p-1.5 sm:p-2 rounded-md border-2 transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5"
                     [class]="
-                      p2Commander() === cid
+                      (i18n.isRtl() ? 'text-right ' : 'text-left ') +
+                      (p2Commander() === cid
                         ? 'bg-red-50 border-[#B91C1C] shadow-[2px_2px_0px_#B91C1C]'
-                        : 'bg-[#F6F1E5] border-[#292524] hover:bg-white'
+                        : 'bg-[#F6F1E5] border-[#292524] hover:bg-white')
                     "
                   >
                     <app-commander-emblem [id]="cid" svgClass="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
                     <div class="min-w-0">
                       <div class="text-[11px] sm:text-xs font-black text-[#292524] truncate">
-                        {{ commanders[cid].nameFa }}
+                        {{ i18n.commander(cid).name }}
                       </div>
                       <div class="text-[9px] sm:text-[10px] font-bold text-[#B91C1C] truncate">
-                        {{ commanders[cid].powerNameFa }}
+                        {{ i18n.commander(cid).power }}
                       </div>
                     </div>
                   </button>
                 }
               </div>
               <div class="mt-2 text-[10px] text-[#57534E] bg-[#EAE2CF]/70 px-2.5 py-1.5 rounded border border-[#292524]/30">
-                <strong>کلیدهای ۲ نفره:</strong> بازیکن ۱ (آبی): لاین <strong>1/2/3</strong>، نیرو <strong>Q/W/E</strong>، قدرت <strong>R</strong> — بازیکن ۲ (قرمز): لاین <strong>7/8/9</strong> یا <strong>J/K/L</strong>، نیرو <strong>U/I/O</strong>، قدرت <strong>P</strong>.
+                {{ i18n.t().keys2pHint }}
               </div>
             </div>
           }
 
           @if (mode() === '1p') {
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mb-2.5">
+            <div class="flex flex-wrap items-center gap-2 mb-2.5">
               <input
                 type="text"
                 maxlength="20"
                 [value]="playerName()"
                 (input)="onPlayerNameInput($event)"
-                placeholder="نام مستعار در جدول برترین‌ها (اختیاری)"
-                class="flex-1 px-2.5 py-1.5 text-xs font-bold bg-[#F6F1E5] border border-[#292524] rounded focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                [placeholder]="i18n.t().nicknamePlaceholder"
+                class="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs font-bold bg-[#F6F1E5] border border-[#292524] rounded focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
               />
               <button
                 type="button"
@@ -190,7 +207,7 @@
                   <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
                   <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
                 </svg>
-                <span>جدول برترین‌ها</span>
+                <span>{{ i18n.t().leaderboardBtn }}</span>
               </button>
             </div>
 
@@ -202,9 +219,9 @@
                 </div>
                 @if (note.bestScore > 0) {
                   <span class="font-extrabold text-[#1D4ED8]">
-                    بهترین امتیاز:
+                    {{ i18n.t().bestScore }}
                     <span dir="ltr" class="tabular-nums inline-block" style="unicode-bidi: isolate">
-                      {{ toPersianDigits(note.bestScore) }}
+                      {{ i18n.num(note.bestScore) }}
                     </span>
                   </span>
                 }
@@ -212,86 +229,74 @@
             }
           }
 
-          <button
-            type="button"
-            (click)="startMatch()"
-            class="w-full py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-extrabold text-base rounded-md border-2 border-[#292524] shadow-[3px_3px_0px_#292524] active:translate-y-[1px] transition-all cursor-pointer"
-          >
-            شروع نبرد
-          </button>
+          <!-- Action Buttons: Quick 3-Slide Tutorial + Start Battle -->
+          <div class="flex items-stretch gap-2">
+            <button
+              type="button"
+              (click)="openHelp()"
+              class="px-3 sm:px-4 py-2.5 bg-[#F6F1E5] hover:bg-white text-[#292524] font-extrabold text-xs sm:text-sm rounded-md border-2 border-[#292524] shadow-[2px_2px_0px_#292524] flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <span class="px-1.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-700 rounded text-[10px]">
+                {{ i18n.t().tutorialBadge }}
+              </span>
+              <span>{{ i18n.t().tutorialBtn }}</span>
+            </button>
+
+            <button
+              type="button"
+              (click)="startMatch()"
+              class="flex-1 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-extrabold text-sm sm:text-base rounded-md border-2 border-[#292524] shadow-[3px_3px_0px_#292524] active:translate-y-[1px] transition-all cursor-pointer"
+            >
+              {{ i18n.t().startBattle }}
+            </button>
+          </div>
         </div>
       </div>
     }
 
-    <!-- LEADERBOARD MODAL -->
+    <!-- LEADERBOARD MODAL (Filtered by Difficulty) -->
     @if (showLeaderboardModal()) {
       <app-leaderboard-modal
         [entries]="leaderboardEntries()"
         [source]="leaderboardSource()"
         [loading]="leaderboardLoading()"
+        [activeFilter]="leaderboardFilter()"
+        (filterChange)="loadLeaderboard($event)"
         (closeModal)="closeLeaderboard()"
       />
     }
 
-    <!-- IN-GAME HELP MODAL -->
+    <!-- 3-SLIDE INTERACTIVE VISUAL TUTORIAL MODAL -->
     @if (showHelpModal()) {
-      <div class="absolute inset-0 bg-[#292524]/45 backdrop-blur-[2px] flex items-center justify-center p-4 z-40">
-        <div class="w-full max-w-xl bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-5 shadow-[6px_6px_0px_#292524] max-h-[90dvh] overflow-y-auto">
-          <div class="flex items-center justify-between mb-3">
-            <h2 class="text-lg font-extrabold text-[#1E3A8A]">راهنمای سریع کاغذافزار</h2>
-            <button
-              type="button"
-              (click)="closeHelp()"
-              class="p-1 bg-[#F6F1E5] border border-[#292524] rounded hover:bg-[#EAE2CF] cursor-pointer"
-            >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 6 6 18" /><path d="m6 6 12 12" />
-              </svg>
-            </button>
-          </div>
-          <app-quick-battle-guide />
-          <div class="mt-3 text-[11px] text-[#57534E] bg-[#EAE2CF]/70 p-2 rounded border border-[#292524]/30 leading-relaxed">
-            <strong>تک‌نفره:</strong> لاین <strong>۱/۲/۳</strong> یا کلیک روی زمین — نیرو <strong>Q/W/E</strong> — قدرت <strong>Space/R</strong>.
-            <br />
-            <strong>۲ نفره:</strong> بازیکن ۲ با <strong>7/8/9</strong> یا <strong>J/K/L</strong> (لاین)، <strong>U/I/O</strong> (نیرو)، <strong>P</strong> (قدرت).
-          </div>
-          <button
-            type="button"
-            (click)="closeHelp()"
-            class="mt-4 w-full py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold rounded-md border-2 border-[#292524] shadow-[2px_2px_0px_#292524] cursor-pointer"
-          >
-            بازگشت به نبرد
-          </button>
-        </div>
-      </div>
+      <app-tutorial-modal (closeModal)="closeHelp()" />
     }
 
-    <!-- PAUSE OVERLAY -->
+    <!-- PAUSE / MENU OVERLAY -->
     @if (hud()?.status === 'paused' && !showHelpModal() && !showLeaderboardModal()) {
       <div class="absolute inset-0 bg-[#292524]/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-30">
         <div class="w-full max-w-xs bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-5 shadow-[5px_5px_0px_#292524] text-center">
-          <h2 class="text-2xl font-extrabold text-[#292524] mb-4">نبرد متوقف شد</h2>
+          <h2 class="text-2xl font-extrabold text-[#292524] mb-4">{{ i18n.t().pauseTitle }}</h2>
           <div class="flex flex-col gap-2">
             <button
               type="button"
               (click)="togglePause()"
               class="w-full py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold rounded-md border-2 border-[#292524] shadow-[2px_2px_0px_#292524] cursor-pointer"
             >
-              ادامه نبرد
+              {{ i18n.t().resumeBtn }}
             </button>
             <button
               type="button"
               (click)="restartMatch()"
               class="w-full py-2 bg-[#F6F1E5] hover:bg-[#EAE2CF] text-[#292524] font-bold rounded-md border-2 border-[#292524] shadow-[2px_2px_0px_#292524] cursor-pointer"
             >
-              شروع مجدد
+              {{ i18n.t().restartBtn }}
             </button>
             <button
               type="button"
               (click)="backToMenu()"
               class="w-full py-2 bg-[#EAE2CF] hover:bg-[#DDD3BA] text-[#292524] font-bold rounded-md border-2 border-[#292524] cursor-pointer"
             >
-              بازگشت به منو
+              {{ i18n.t().backToMenuBtn }}
             </button>
           </div>
         </div>
@@ -316,68 +321,71 @@
             </svg>
             <span>
               @if (summary.mode === '2p') {
-                پایان نبرد ۲ نفره
+                {{ i18n.t().end2pTitle }}
               } @else if (saveState().status === 'saving') {
-                در حال ثبت امتیاز...
+                {{ i18n.t().endSaving }}
               } @else if (saveState().isNewRecord) {
-                رکورد جدید ثبت شد!
+                {{ i18n.t().endNewRecord }}
               } @else if (saveState().source === 'edge') {
-                در لبه آروان ثبت شد
+                {{ i18n.t().endSavedEdge }}
               } @else {
-                امتیاز ذخیره شد
+                {{ i18n.t().endSavedLocal }}
               }
             </span>
           </div>
 
           <h2 class="text-3xl font-black mb-3" [class]="summary.victory ? 'text-[#1D4ED8]' : 'text-[#B91C1C]'">
             @if (summary.mode === '2p') {
-              {{ summary.victory ? 'پیروزی بازیکن ۱ (آبی)!' : 'پیروزی بازیکن ۲ (قرمز)!' }}
+              {{ summary.victory ? i18n.t().endP1Win : i18n.t().endP2Win }}
             } @else {
-              {{ summary.victory ? 'پیروزی گردان!' : 'قلعه سقوط کرد' }}
+              {{ summary.victory ? i18n.t().endVictory : i18n.t().endDefeat }}
             }
           </h2>
 
-          <div class="grid grid-cols-2 gap-2 text-right mb-4">
+          <div
+            class="grid grid-cols-2 gap-2 mb-4"
+            [class]="i18n.isRtl() ? 'text-right' : 'text-left'"
+          >
             <div class="p-2 bg-[#F6F1E5] border border-[#292524] rounded">
-              <div class="text-[11px] text-[#57534E]">مدت نبرد</div>
+              <div class="text-[11px] text-[#57534E]">{{ i18n.t().statDuration }}</div>
               <div dir="ltr" class="text-base font-extrabold text-[#292524] tabular-nums inline-block" style="unicode-bidi: isolate">
-                {{ formatTimeFa(summary.durationSeconds) }}
+                {{ i18n.time(summary.durationSeconds) }}
               </div>
             </div>
 
             @if (summary.mode === '1p') {
               <div class="p-2 bg-[#F6F1E5] border border-[#292524] rounded">
                 <div class="text-[11px] text-[#57534E]">
-                  امتیاز تاکتیکی @if (summary.difficulty === 'hard') { (×۱.۳) }
+                  {{ i18n.t().statScore }} ({{ i18n.diff(summary.difficulty) }})
                 </div>
                 <div dir="ltr" class="text-base font-extrabold text-[#1D4ED8] tabular-nums inline-block" style="unicode-bidi: isolate">
-                  {{ toPersianDigits(summary.tacticalScore) }}
+                  {{ i18n.num(summary.tacticalScore) }}
                 </div>
               </div>
             } @else {
               <div class="p-2 bg-[#F6F1E5] border border-[#292524] rounded">
-                <div class="text-[11px] text-[#57534E]">تسلط کاغذ طلایی</div>
+                <div class="text-[11px] text-[#57534E]">{{ i18n.t().statGoldControl }}</div>
                 <div class="text-xs font-extrabold text-[#292524]">
-                  آبی {{ formatTimeFa(summary.objectiveControlSeconds) }} | قرمز {{ formatTimeFa(summary.enemyObjectiveControlSeconds) }}
+                  {{ i18n.t().blueLabel }} {{ i18n.time(summary.objectiveControlSeconds) }} | {{ i18n.t().redLabel }} {{ i18n.time(summary.enemyObjectiveControlSeconds) }}
                 </div>
               </div>
             }
 
             <div class="p-2 bg-[#F6F1E5] border border-[#292524] rounded">
               <div class="text-[11px] text-[#57534E]">
-                {{ summary.mode === '2p' ? 'سازه‌های آبی' : 'سازه‌های اعزام‌شده' }}
+                {{ summary.mode === '2p' ? i18n.t().statBlueUnits : i18n.t().statUnitsDeployed }}
               </div>
               <div class="text-base font-extrabold text-[#1D4ED8]">
-                {{ toPersianDigits(summary.playerUnitsFolded) }}
+                {{ i18n.num(summary.playerUnitsFolded) }}
               </div>
             </div>
 
             <div class="p-2 bg-[#F6F1E5] border border-[#292524] rounded">
               <div class="text-[11px] text-[#57534E]">
-                {{ summary.mode === '2p' ? 'سازه‌های قرمز' : 'دشمن مچاله‌شده' }}
+                {{ summary.mode === '2p' ? i18n.t().statRedUnits : i18n.t().statEnemyDefeated }}
               </div>
               <div class="text-base font-extrabold text-[#B91C1C]">
-                {{ toPersianDigits(summary.mode === '2p' ? summary.enemyUnitsFolded : summary.enemyUnitsCrumpled) }}
+                {{ i18n.num(summary.mode === '2p' ? summary.enemyUnitsFolded : summary.enemyUnitsCrumpled) }}
               </div>
             </div>
           </div>
@@ -388,15 +396,15 @@
               (click)="restartMatch()"
               class="flex-1 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-extrabold text-sm rounded-md border-2 border-[#292524] shadow-[3px_3px_0px_#292524] cursor-pointer"
             >
-              نبرد دوباره
+              {{ i18n.t().playAgainBtn }}
             </button>
             @if (summary.mode === '1p') {
               <button
                 type="button"
-                (click)="openLeaderboard()"
+                (click)="openLeaderboard(summary.difficulty)"
                 class="px-3 py-2.5 bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold text-sm rounded-md border-2 border-[#292524] shadow-[3px_3px_0px_#292524] cursor-pointer"
               >
-                برترین‌ها
+                {{ i18n.t().leaderboardBtn }}
               </button>
             }
             <button
@@ -404,7 +412,7 @@
               (click)="backToMenu()"
               class="px-3.5 py-2.5 bg-[#F6F1E5] hover:bg-[#EAE2CF] text-[#292524] font-extrabold text-sm rounded-md border-2 border-[#292524] shadow-[3px_3px_0px_#292524] cursor-pointer"
             >
-              منو
+              {{ i18n.t().menuBtn }}
             </button>
           </div>
         </div>
@@ -416,6 +424,7 @@
     @if (h.mode === '2p') {
       <app-local-2p-bar
         [hud]="h"
+        [landscape]="isPortraitMobile()"
         (selectLane)="onSelectLane($event.faction, $event.lane)"
         (spawnUnit)="onSpawnUnit($event.faction, $event.unitType)"
         (usePower)="onUsePower($event)"
@@ -424,6 +433,7 @@
     } @else {
       <app-single-player-bar
         [hud]="h"
+        [landscape]="isPortraitMobile()"
         (selectLane)="onSelectLane('player', $event)"
         (spawnUnit)="onSpawnUnit('player', $event)"
         (usePower)="onUsePower('player')"

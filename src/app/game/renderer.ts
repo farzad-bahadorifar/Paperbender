@@ -31,6 +31,7 @@ interface ViewportState {
 export class KaghazAfzarRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  private rotated90 = false;
   private viewport: ViewportState = {
     dpr: 1,
     scale: 1,
@@ -47,6 +48,10 @@ export class KaghazAfzarRenderer {
       throw new Error('Could not initialize 2D canvas context');
     }
     this.ctx = context;
+  }
+
+  setRotated90(rotated: boolean): void {
+    this.rotated90 = rotated;
   }
 
   resize(containerWidth: number, containerHeight: number): void {
@@ -70,8 +75,16 @@ export class KaghazAfzarRenderer {
 
   screenToWorld(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
-    const sx = clientX - rect.left;
-    const sy = clientY - rect.top;
+    let sx: number;
+    let sy: number;
+    if (this.rotated90) {
+      // Container is rotated 90deg clockwise and translated +100dvw along X
+      sx = clientY - rect.top;
+      sy = rect.right - clientX;
+    } else {
+      sx = clientX - rect.left;
+      sy = clientY - rect.top;
+    }
     return {
       x: (sx - this.viewport.offsetX) / this.viewport.scale,
       y: (sy - this.viewport.offsetY) / this.viewport.scale,
@@ -85,9 +98,6 @@ export class KaghazAfzarRenderer {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ctx.fillStyle = '#EAE2CF';
-    ctx.fillRect(0, 0, width, height);
-
     let shakeX = 0;
     let shakeY = 0;
     if (engine.screenShake > 0) {
@@ -99,14 +109,10 @@ export class KaghazAfzarRenderer {
     ctx.translate(offsetX + shakeX, offsetY + shakeY);
     ctx.scale(scale, scale);
 
-    ctx.beginPath();
-    ctx.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    ctx.clip();
-
-    this.drawDraftingPaper(ctx);
+    this.drawDraftingPaper(ctx, width, height, scale, offsetX, offsetY);
     this.drawCurvedLanes(ctx, engine, nowMs);
     this.drawPowerVfxUnder(ctx, engine);
-    this.drawObjective(ctx, engine.objective, nowMs);
+    this.drawObjective(ctx, engine.objective, engine.lang, nowMs);
     this.drawOrigamiBase(ctx, engine.bases.player, engine, nowMs);
     this.drawOrigamiBase(ctx, engine.bases.enemy, engine, nowMs);
 
@@ -132,67 +138,91 @@ export class KaghazAfzarRenderer {
     for (const f of engine.floats) this.drawFloatingIndicator(ctx, f);
     if (engine.bannerNotification) this.drawBannerNotification(ctx, engine.bannerNotification);
 
-    ctx.strokeStyle = 'rgba(41, 37, 36, 0.22)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, WORLD_WIDTH - 2, WORLD_HEIGHT - 2);
-
     ctx.restore();
   }
 
-  private drawDraftingPaper(ctx: CanvasRenderingContext2D): void {
-    ctx.fillStyle = PALETTE.paperBg;
-    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  private drawDraftingPaper(
+    ctx: CanvasRenderingContext2D,
+    canvasW: number,
+    canvasH: number,
+    scale: number,
+    offsetX: number,
+    offsetY: number
+  ): void {
+    const rawMinX = -offsetX / scale;
+    const rawMaxX = (canvasW - offsetX) / scale;
+    const rawMinY = -offsetY / scale;
+    const rawMaxY = (canvasH - offsetY) / scale;
 
+    const minX = Math.floor(rawMinX / 100) * 100 - 100;
+    const maxX = Math.ceil(rawMaxX / 100) * 100 + 100;
+    const minY = Math.floor(rawMinY / 100) * 100 - 100;
+    const maxY = Math.ceil(rawMaxY / 100) * 100 + 100;
+
+    ctx.fillStyle = PALETTE.paperBg;
+    ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+
+    // Millimeter minor grid (20px)
     ctx.strokeStyle = PALETTE.gridMinor;
     ctx.lineWidth = 0.75;
     ctx.beginPath();
-    for (let x = 20; x < WORLD_WIDTH; x += 20) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, WORLD_HEIGHT);
+    for (let x = minX; x <= maxX; x += 20) {
+      ctx.moveTo(x, minY);
+      ctx.lineTo(x, maxY);
     }
-    for (let y = 20; y < WORLD_HEIGHT; y += 20) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(WORLD_WIDTH, y);
+    for (let y = minY; y <= maxY; y += 20) {
+      ctx.moveTo(minX, y);
+      ctx.lineTo(maxX, y);
     }
     ctx.stroke();
 
+    // Centimeter major grid (100px)
     ctx.strokeStyle = PALETTE.gridMajor;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    for (let x = 100; x < WORLD_WIDTH; x += 100) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, WORLD_HEIGHT);
+    for (let x = minX; x <= maxX; x += 100) {
+      ctx.moveTo(x, minY);
+      ctx.lineTo(x, maxY);
     }
-    for (let y = 100; y < WORLD_HEIGHT; y += 100) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(WORLD_WIDTH, y);
+    for (let y = minY; y <= maxY; y += 100) {
+      ctx.moveTo(minX, y);
+      ctx.lineTo(maxX, y);
     }
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(41, 37, 36, 0.25)';
+    // Continuous drafting ruler ticks along top & bottom edges of screen
+    ctx.strokeStyle = 'rgba(41, 37, 36, 0.22)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 20; x < WORLD_WIDTH; x += 20) {
+    for (let x = minX; x <= maxX; x += 20) {
       const len = x % 100 === 0 ? 11 : 5;
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, len);
-      ctx.moveTo(x, WORLD_HEIGHT);
-      ctx.lineTo(x, WORLD_HEIGHT - len);
+      ctx.moveTo(x, rawMinY);
+      ctx.lineTo(x, rawMinY + len);
+      ctx.moveTo(x, rawMaxY);
+      ctx.lineTo(x, rawMaxY - len);
     }
     ctx.stroke();
 
-    const grad = ctx.createRadialGradient(
-      WORLD_WIDTH / 2,
-      WORLD_HEIGHT / 2,
-      240,
-      WORLD_WIDTH / 2,
-      WORLD_HEIGHT / 2,
-      740
-    );
+    // Subtle warm radial vignette across entire canvas
+    const centerX = WORLD_WIDTH / 2;
+    const centerY = WORLD_HEIGHT / 2;
+    const outerRadius = Math.max(maxX - minX, maxY - minY) * 0.65;
+    const grad = ctx.createRadialGradient(centerX, centerY, 240, centerX, centerY, outerRadius);
     grad.addColorStop(0, 'rgba(246, 241, 229, 0)');
-    grad.addColorStop(1, 'rgba(120, 98, 68, 0.11)');
+    grad.addColorStop(1, 'rgba(120, 98, 68, 0.12)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+
+    // Subtle architect corner crop marks around the active 1200x600 battle area
+    ctx.strokeStyle = 'rgba(41, 37, 36, 0.25)';
+    ctx.lineWidth = 1.5;
+    const m = 14;
+    ctx.beginPath();
+    ctx.moveTo(0, m); ctx.lineTo(0, 0); ctx.lineTo(m, 0);
+    ctx.moveTo(WORLD_WIDTH - m, 0); ctx.lineTo(WORLD_WIDTH, 0); ctx.lineTo(WORLD_WIDTH, m);
+    ctx.moveTo(0, WORLD_HEIGHT - m); ctx.lineTo(0, WORLD_HEIGHT); ctx.lineTo(m, WORLD_HEIGHT);
+    ctx.moveTo(WORLD_WIDTH - m, WORLD_HEIGHT); ctx.lineTo(WORLD_WIDTH, WORLD_HEIGHT); ctx.lineTo(WORLD_WIDTH, WORLD_HEIGHT - m);
+    ctx.stroke();
   }
 
   private traceLanePath(ctx: CanvasRenderingContext2D, laneIndex: number): void {
@@ -281,12 +311,24 @@ export class KaghazAfzarRenderer {
       ctx.stroke();
       ctx.restore();
 
+      // Minimalist architectural blueprint lane number badge on left entry (no center clutter)
+      const badgeX = 248;
+      const badgeY = lane.y - 24;
+      const badgeText = engine.lang === 'en' ? String(lane.index + 1) : lane.p1Key;
       ctx.save();
-      ctx.font = '700 13px Vazirmatn, sans-serif';
-      ctx.fillStyle = isP1Selected ? 'rgba(29, 78, 216, 0.72)' : 'rgba(87, 83, 78, 0.36)';
+      ctx.beginPath();
+      ctx.arc(badgeX, badgeY, 10, 0, Math.PI * 2);
+      ctx.fillStyle = isP1Selected ? PALETTE.player.primary : 'rgba(250, 246, 236, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = isP1Selected ? PALETTE.player.dark : 'rgba(87, 83, 78, 0.4)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.font = '800 11px Vazirmatn, sans-serif';
+      ctx.fillStyle = isP1Selected ? '#FFFFFF' : 'rgba(87, 83, 78, 0.72)';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(lane.name, 600, lane.index === 1 ? lane.bandMin + 10 : lane.bandMin + 14);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, badgeX, badgeY + 0.5);
       ctx.restore();
     }
   }
@@ -344,11 +386,11 @@ export class KaghazAfzarRenderer {
         ctx.lineWidth = 1.4;
         ctx.strokeRect(-sw / 2 + 5, -sh / 2 + 5, sw - 10, sh - 10);
 
-        ctx.font = '900 24px Vazirmatn, sans-serif';
+        ctx.font = '900 22px Vazirmatn, sans-serif';
         ctx.fillStyle = colors.primary;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('بایگانی شد', 0, 2);
+        ctx.fillText(engine.lang === 'en' ? 'ARCHIVED!' : 'بایگانی شد', 0, 2);
         ctx.restore();
       } else if (v.kind === 'fan_gust') {
         const alpha = Math.max(0, v.life / v.maxLife);
@@ -428,7 +470,12 @@ export class KaghazAfzarRenderer {
     ctx.restore();
   }
 
-  private drawObjective(ctx: CanvasRenderingContext2D, obj: ObjectiveState, nowMs: number): void {
+  private drawObjective(
+    ctx: CanvasRenderingContext2D,
+    obj: ObjectiveState,
+    lang: 'fa' | 'en',
+    nowMs: number
+  ): void {
     const { x, y, radius, owner, progress, capturingFaction, contested } = obj;
     const ownerColors =
       owner === 'player'
@@ -528,7 +575,7 @@ export class KaghazAfzarRenderer {
     ctx.fillStyle = PALETTE.ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText('دسته کاغذ طلایی', x, y + 32);
+    ctx.fillText(lang === 'en' ? 'Golden Paper Stack' : 'دسته کاغذ طلایی', x, y + 32);
 
     ctx.restore();
   }
@@ -670,13 +717,13 @@ export class KaghazAfzarRenderer {
       ctx.fillStyle = '#FEF2F2';
       ctx.strokeStyle = '#DC2626';
       ctx.lineWidth = 1.5;
-      ctx.fillRect(-46, -118, 92, 20);
-      ctx.strokeRect(-46, -118, 92, 20);
+      ctx.fillRect(-48, -118, 96, 20);
+      ctx.strokeRect(-48, -118, 96, 20);
       ctx.font = '800 10px Vazirmatn, sans-serif';
       ctx.fillStyle = '#B91C1C';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('میز شلوغ شد!', 0, -107);
+      ctx.fillText(engine.lang === 'en' ? 'Desk Cluttered!' : 'میز شلوغ شد!', 0, -107);
     }
 
     const barW = 76;

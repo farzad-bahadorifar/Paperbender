@@ -11,9 +11,9 @@ import {
 import { CommanderEmblemComponent } from './components/commander-emblem';
 import { LeaderboardModalComponent } from './components/leaderboard-modal';
 import { Local2PBarComponent } from './components/local-2p-bar';
-import { QuickBattleGuideComponent } from './components/quick-battle-guide';
 import { SinglePlayerBarComponent } from './components/single-player-bar';
 import { TopStatusBarComponent } from './components/top-status-bar';
+import { TutorialModalComponent } from './components/tutorial-modal';
 import { soundEngine } from './game/audio';
 import {
   COMMANDER_ORDER,
@@ -37,8 +37,8 @@ import {
   ModuleId,
   UnitType,
 } from './game/types';
-import { formatTimeFa, toPersianDigits } from './game/utils';
 import { EdgeService } from './services/edge.service';
+import { I18nService } from './services/i18n.service';
 
 @Component({
   selector: 'app-root',
@@ -47,15 +47,16 @@ import { EdgeService } from './services/edge.service';
     TopStatusBarComponent,
     SinglePlayerBarComponent,
     Local2PBarComponent,
-    QuickBattleGuideComponent,
     CommanderEmblemComponent,
     LeaderboardModalComponent,
+    TutorialModalComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
 export class App implements OnInit {
   private readonly edgeService = inject(EdgeService);
+  protected readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('battleCanvas');
@@ -66,6 +67,7 @@ export class App implements OnInit {
   private wasPlayingBeforeModal = false;
 
   protected readonly hud = signal<HudSnapshot | null>(null);
+  protected readonly isPortraitMobile = signal(false);
   protected readonly muted = signal(false);
   protected readonly mode = signal<GameMode>('1p');
   protected readonly difficulty = signal<Difficulty>('normal');
@@ -75,6 +77,7 @@ export class App implements OnInit {
   protected readonly showHelpModal = signal(false);
   protected readonly showLeaderboardModal = signal(false);
   protected readonly leaderboardLoading = signal(false);
+  protected readonly leaderboardFilter = signal<Difficulty | 'all'>('all');
   protected readonly leaderboardEntries = signal<LeaderboardEntry[]>([]);
   protected readonly leaderboardSource = signal<'edge' | 'local'>('local');
   protected readonly dailyNote = signal<DailyDeskRule | null>(null);
@@ -93,8 +96,6 @@ export class App implements OnInit {
   protected readonly commanders = COMMANDERS;
   protected readonly difficultyOrder = DIFFICULTY_ORDER;
   protected readonly difficulties = DIFFICULTIES;
-  protected readonly toPersianDigits = toPersianDigits;
-  protected readonly formatTimeFa = formatTimeFa;
 
   constructor() {
     afterNextRender(() => {
@@ -103,10 +104,9 @@ export class App implements OnInit {
   }
 
   ngOnInit(): void {
-    document.documentElement.dir = 'rtl';
-    document.documentElement.lang = 'fa';
+    this.i18n.syncDocumentMeta();
     this.playerName.set(this.edgeService.getSavedPlayerName());
-    void this.edgeService.fetchDailyDeskRule().then((rule) => this.dailyNote.set(rule));
+    void this.edgeService.fetchDailyDeskRule(this.i18n.lang()).then((rule) => this.dailyNote.set(rule));
   }
 
   private syncHudNow(): void {
@@ -119,14 +119,18 @@ export class App implements OnInit {
       this.endSummary.set(summary);
       if (summary.mode === '1p') {
         this.saveState.set({ status: 'saving', isNewRecord: false, source: 'local' });
-        void this.edgeService.submitMatchScore(summary, this.playerName()).then((res) => {
-          this.saveState.set({
-            status: res.saved ? 'saved' : 'error',
-            isNewRecord: res.isNewRecord,
-            source: res.source,
+        void this.edgeService
+          .submitMatchScore(summary, this.playerName(), this.i18n.lang())
+          .then((res) => {
+            this.saveState.set({
+              status: res.saved ? 'saved' : 'error',
+              isNewRecord: res.isNewRecord,
+              source: res.source,
+            });
+            void this.edgeService
+              .fetchDailyDeskRule(this.i18n.lang())
+              .then((rule) => this.dailyNote.set(rule));
           });
-          void this.edgeService.fetchDailyDeskRule().then((rule) => this.dailyNote.set(rule));
-        });
       } else {
         this.saveState.set({ status: 'idle', isNewRecord: false, source: 'local' });
       }
@@ -135,6 +139,7 @@ export class App implements OnInit {
 
   private initGameLoop(): void {
     const engine = new KaghazAfzarEngine(() => this.syncHudNow());
+    engine.setLang(this.i18n.lang());
     this.engine = engine;
     this.hud.set(engine.getHudSnapshot());
 
@@ -144,13 +149,22 @@ export class App implements OnInit {
     this.renderer = renderer;
 
     const handleResize = (): void => {
-      const rect = container.getBoundingClientRect();
-      renderer.resize(rect.width, rect.height);
+      const portraitMobile = window.innerWidth < 768 && window.innerHeight > window.innerWidth;
+      if (this.isPortraitMobile() !== portraitMobile) {
+        this.isPortraitMobile.set(portraitMobile);
+      }
+      renderer.setRotated90(portraitMobile);
+
+      requestAnimationFrame(() => {
+        renderer.resize(container.clientWidth, container.clientHeight);
+      });
     };
 
     handleResize();
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -179,6 +193,8 @@ export class App implements OnInit {
     this.destroyRef.onDestroy(() => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
       window.removeEventListener('keydown', onKeyDown);
     });
   }
@@ -266,11 +282,32 @@ export class App implements OnInit {
     this.edgeService.savePlayerName(input.value);
   }
 
+  protected toggleLang(): void {
+    this.i18n.toggleLang();
+    this.engine?.setLang(this.i18n.lang());
+    void this.edgeService
+      .fetchDailyDeskRule(this.i18n.lang())
+      .then((rule) => this.dailyNote.set(rule));
+  }
+
   protected startMatch(): void {
     this.endSummary.set(null);
     this.showHelpModal.set(false);
     this.showLeaderboardModal.set(false);
     this.wasPlayingBeforeModal = false;
+
+    if (this.isPortraitMobile()) {
+      try {
+        const orientation = screen.orientation as ScreenOrientation & {
+          lock?: (orientation: string) => Promise<void>;
+        };
+        void orientation?.lock?.('landscape')?.catch(() => {});
+      } catch {
+        // Ignore if browser does not permit orientation lock outside fullscreen
+      }
+    }
+
+    this.engine?.setLang(this.i18n.lang());
     this.engine?.configureMatch({
       mode: this.mode(),
       difficulty: this.difficulty(),
@@ -290,6 +327,15 @@ export class App implements OnInit {
     this.showLeaderboardModal.set(false);
     this.wasPlayingBeforeModal = false;
     this.engine?.reset('start');
+  }
+
+  protected openMenuOrPause(): void {
+    if (!this.engine) return;
+    if (this.engine.status === 'playing') {
+      this.engine.setPaused(true);
+    } else if (this.engine.status === 'paused') {
+      this.backToMenu();
+    }
   }
 
   protected togglePause(): void {
@@ -321,15 +367,21 @@ export class App implements OnInit {
     }
   }
 
-  protected openLeaderboard(): void {
+  protected openLeaderboard(initialDiff?: Difficulty | 'all'): void {
     if (this.engine?.status === 'playing') {
       this.wasPlayingBeforeModal = true;
       this.engine.setPaused(true);
     }
     this.showHelpModal.set(false);
     this.showLeaderboardModal.set(true);
+    const filter = initialDiff ?? (this.mode() === '1p' ? this.difficulty() : 'all');
+    this.loadLeaderboard(filter);
+  }
+
+  protected loadLeaderboard(filter: Difficulty | 'all'): void {
+    this.leaderboardFilter.set(filter);
     this.leaderboardLoading.set(true);
-    void this.edgeService.fetchLeaderboard().then((res) => {
+    void this.edgeService.fetchLeaderboard(filter).then((res) => {
       this.leaderboardEntries.set(res.entries);
       this.leaderboardSource.set(res.source);
       this.leaderboardLoading.set(false);

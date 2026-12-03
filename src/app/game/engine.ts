@@ -50,6 +50,7 @@ export class KaghazAfzarEngine {
   status: GameStatus = 'start';
   mode: GameMode = '1p';
   difficulty: Difficulty = 'normal';
+  lang: 'fa' | 'en' = 'fa';
   matchTime = 0;
   screenShake = 0;
 
@@ -98,6 +99,10 @@ export class KaghazAfzarEngine {
   constructor(onDiscreteEvent?: () => void) {
     this.onDiscreteEvent = onDiscreteEvent ?? (() => {});
     this.reset('start');
+  }
+
+  setLang(lang: 'fa' | 'en'): void {
+    this.lang = lang;
   }
 
   configureMatch(opts: {
@@ -300,10 +305,21 @@ export class KaghazAfzarEngine {
     soundEngine.playModuleUpgrade();
 
     const base = this.bases[faction];
+    const modName =
+      this.lang === 'en'
+        ? moduleId === 'workboard'
+          ? 'Board'
+          : moduleId === 'cutter'
+            ? 'Cutter'
+            : 'Stapler'
+        : BASE_MODULES[moduleId].shortFa;
     this.floats.push({
       x: base.x + (faction === 'player' ? 24 : -24),
       y: base.y - 78,
-      text: `${BASE_MODULES[moduleId].shortFa} سطح ${toPersianDigits(lv + 1)}`,
+      text:
+        this.lang === 'en'
+          ? `${modName} Lv.${lv + 1}`
+          : `${modName} سطح ${toPersianDigits(lv + 1)}`,
       color: faction === 'player' ? PALETTE.player.primary : PALETTE.enemy.primary,
       life: 1.3,
       maxLife: 1.3,
@@ -535,7 +551,7 @@ export class KaghazAfzarEngine {
       this.floats.push({
         x: base.x + (faction === 'player' ? 28 : -28),
         y: base.y - 68,
-        text: '+۱۲۰ برگه و ۲ ستاره!',
+        text: this.lang === 'en' ? '+120 Sheets & 2 Stars!' : '+۱۲۰ برگه و ۲ ستاره!',
         color: faction === 'player' ? PALETTE.player.primary : PALETTE.enemy.primary,
         life: 1.6,
         maxLife: 1.6,
@@ -746,7 +762,7 @@ export class KaghazAfzarEngine {
         this.floats.push({
           x: obj.x,
           y: obj.y - 45,
-          text: '+۱۸ برگه/ثانیه',
+          text: this.lang === 'en' ? '+18 Sheets/s' : '+۱۸ برگه/ثانیه',
           color: PALETTE.player.primary,
           life: 1.4,
           maxLife: 1.4,
@@ -840,8 +856,14 @@ export class KaghazAfzarEngine {
           timer: 0.6,
           maxTimer: 0.6,
         };
+        const powerEn =
+          ecid === 'fan_gust'
+            ? 'Fan Gust'
+            : ecid === 'archive_stamp'
+              ? 'Archive Stamp'
+              : 'Ink Spring';
         this.bannerNotification = {
-          text: `قدرت دشمن: ${def.powerNameFa}!`,
+          text: this.lang === 'en' ? `Enemy Power: ${powerEn}!` : `قدرت دشمن: ${def.powerNameFa}!`,
           color: PALETTE.enemy.primary,
           life: 2.0,
           maxLife: 2.0,

@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import {
   BASE_MODULES,
   ECONOMY_CONFIG,
@@ -6,7 +6,7 @@ import {
   MODULE_ORDER,
 } from '../game/constants';
 import { FactionHudSnapshot, GameStatus, ModuleId } from '../game/types';
-import { toPersianDigits } from '../game/utils';
+import { I18nService } from '../services/i18n.service';
 
 @Component({
   selector: 'app-module-strip',
@@ -14,7 +14,7 @@ import { toPersianDigits } from '../game/utils';
   template: `
     <div class="flex items-center" [class]="compact() ? 'gap-0.5' : 'gap-1'">
       <div
-        title="ظرفیت میز (مصرف / سقف)"
+        [title]="i18n.t().deskCapacity"
         class="py-0.5 rounded border text-[9px] sm:text-[10px] font-extrabold flex flex-col items-center justify-center leading-tight shrink-0"
         [class]="
           (compact() ? 'px-1 ' : 'px-1.5 py-1 ') +
@@ -23,9 +23,11 @@ import { toPersianDigits } from '../game/utils';
             : 'bg-[#EAE2CF] text-[#292524] border-[#292524]')
         "
       >
-        <span class="text-[8px] sm:text-[9px]">{{ factionHud().overloaded ? 'شلوغ!' : compact() ? 'ظرفیت' : 'ظرفیت میز' }}</span>
+        <span class="text-[8px] sm:text-[9px]">
+          {{ factionHud().overloaded ? i18n.t().deskClutteredShort : i18n.t().deskCapacity }}
+        </span>
         <span dir="ltr" class="tabular-nums inline-block" style="unicode-bidi: isolate">
-          {{ toPersianDigits(factionHud().deskUsed) }}/{{ toPersianDigits(factionHud().deskCapacity) }}
+          {{ i18n.num(factionHud().deskUsed) }}/{{ i18n.num(factionHud().deskCapacity) }}
         </span>
       </div>
 
@@ -66,12 +68,12 @@ import { toPersianDigits } from '../game/utils';
               </svg>
             }
             @if (!compact()) {
-              <span>{{ getDef(mid).shortFa }}</span>
+              <span>{{ i18n.module(mid).short }}</span>
             }
-            <span class="text-[9px] text-[#57534E]">({{ toPersianDigits(getLevel(mid)) }})</span>
+            <span class="text-[9px] text-[#57534E]">({{ i18n.num(getLevel(mid)) }})</span>
           </div>
           <div class="text-[9px] font-bold text-[#1D4ED8]">
-            {{ isMaxed(mid) ? 'کامل' : toPersianDigits(getCost(mid)) }}
+            {{ isMaxed(mid) ? i18n.t().maxedText : i18n.num(getCost(mid)) }}
           </div>
         </button>
       }
@@ -79,6 +81,8 @@ import { toPersianDigits } from '../game/utils';
   `,
 })
 export class ModuleStripComponent {
+  protected readonly i18n = inject(I18nService);
+
   readonly factionHud = input.required<FactionHudSnapshot>();
   readonly status = input.required<GameStatus>();
   readonly compact = input<boolean>(false);
@@ -86,11 +90,6 @@ export class ModuleStripComponent {
   readonly upgrade = output<ModuleId>();
 
   protected readonly moduleOrder = MODULE_ORDER;
-  protected readonly toPersianDigits = toPersianDigits;
-
-  protected getDef(mid: ModuleId) {
-    return BASE_MODULES[mid];
-  }
 
   protected getLevel(mid: ModuleId): number {
     return this.factionHud().modules[mid];
@@ -117,7 +116,7 @@ export class ModuleStripComponent {
   }
 
   protected getTitle(mid: ModuleId): string {
-    const def = BASE_MODULES[mid];
-    return `${def.nameFa}: ${def.descFa} — هزینه: ${toPersianDigits(this.getCost(mid))} برگه`;
+    const m = this.i18n.module(mid);
+    return `${m.name}: ${m.desc} (${this.i18n.num(this.getCost(mid))})`;
   }
 }

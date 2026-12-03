@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import {
   COMMANDERS,
   getEffectiveUnitCost,
@@ -7,7 +7,7 @@ import {
   UNIT_ORDER,
 } from '../game/constants';
 import { Faction, FactionHudSnapshot, HudSnapshot, ModuleId, UnitType } from '../game/types';
-import { formatCooldownFa, toPersianDigits } from '../game/utils';
+import { I18nService } from '../services/i18n.service';
 import { CommanderEmblemComponent } from './commander-emblem';
 import { ModuleStripComponent } from './module-strip';
 import { OrigamiUnitIconComponent } from './origami-unit-icon';
@@ -21,16 +21,19 @@ import { OrigamiUnitIconComponent } from './origami-unit-icon';
       dir="ltr"
       class="w-full shrink-0 px-1.5 sm:px-2 py-1 sm:py-1.5 bg-[#FAF6EC] border-t-2 border-[#292524] z-20"
     >
-      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-stretch gap-1 sm:gap-2">
+      <div
+        class="max-w-7xl mx-auto flex items-stretch gap-1 sm:gap-2"
+        [class]="landscape() ? 'flex-row' : 'flex-col sm:flex-row'"
+      >
         @for (side of sides(); track side.faction) {
           <div
-            dir="rtl"
+            [dir]="i18n.isRtl() ? 'rtl' : 'ltr'"
             class="flex-1 min-w-0 p-1 sm:p-1.5 bg-[#F6F1E5] border-2 rounded-md flex flex-col gap-1"
             [class]="side.isLeft ? 'border-[#1D4ED8]' : 'border-[#B91C1C]'"
           >
             @if (side.fHud.overloaded) {
               <div class="text-[9px] font-extrabold text-red-900 bg-red-100 border border-red-700 rounded px-1.5 py-0.5 text-center">
-                میز شلوغ! منگنه‌زن خاموش + کندی ۴۰٪ — «تخته کار» بزنید
+                {{ i18n.t().deskCluttered2p }}
               </div>
             }
 
@@ -43,10 +46,10 @@ import { OrigamiUnitIconComponent } from './origami-unit-icon';
                   [class]="side.isLeft ? 'text-[#1D4ED8]' : 'text-[#B91C1C]'"
                   style="unicode-bidi: isolate"
                 >
-                  {{ toPersianDigits(side.fHud.sheets) }}
+                  {{ i18n.num(side.fHud.sheets) }}
                 </span>
                 <span dir="ltr" class="text-[9px] sm:text-[10px] font-bold text-[#57534E] tabular-nums inline-block" style="unicode-bidi: isolate">
-                  (+{{ toPersianDigits(side.fHud.income) }})
+                  (+{{ i18n.num(side.fHud.income) }})
                 </span>
               </div>
 
@@ -64,7 +67,7 @@ import { OrigamiUnitIconComponent } from './origami-unit-icon';
                         : 'bg-[#FAF6EC] text-[#292524]'
                     "
                   >
-                    {{ side.isLeft ? l.p1Key : l.p2Key }}
+                    {{ side.isLeft ? i18n.num(l.index + 1) : i18n.num(l.index + 7) }}
                   </button>
                 }
               </div>
@@ -98,7 +101,7 @@ import { OrigamiUnitIconComponent } from './origami-unit-icon';
                     ></div>
                   }
                   <app-origami-unit-icon [type]="ut" [faction]="side.faction" svgClass="w-4 h-4 shrink-0" />
-                  <span class="truncate">{{ getUnitDef(ut).nameFa }}</span>
+                  <span class="truncate">{{ i18n.unit(ut).name }}</span>
                   <span class="hidden sm:inline text-[9px] font-mono bg-[#292524] text-white px-1 rounded">
                     {{ side.isLeft ? getUnitDef(ut).p1Key : getUnitDef(ut).p2Key }}
                   </span>
@@ -125,13 +128,13 @@ import { OrigamiUnitIconComponent } from './origami-unit-icon';
                 <app-commander-emblem [id]="side.fHud.commander" svgClass="w-4 h-4 shrink-0" />
                 @if (side.fHud.commanderCd > 0.01) {
                   <span dir="ltr" class="text-[9px] font-bold text-[#B91C1C] tabular-nums" style="unicode-bidi: isolate">
-                    {{ formatCooldownFa(side.fHud.commanderCd) }}s
+                    {{ i18n.cd(side.fHud.commanderCd) }}s
                   </span>
                 } @else {
                   <span class="hidden sm:inline text-[9px] font-mono bg-[#292524] text-white px-1 rounded">
                     {{ side.isLeft ? 'R' : 'P' }}
                   </span>
-                  <span class="sm:hidden text-[9px] font-extrabold text-[#D97706]">قدرت</span>
+                  <span class="sm:hidden text-[9px] font-extrabold text-[#D97706]">{{ i18n.t().powerShort }}</span>
                 }
               </button>
             </div>
@@ -142,7 +145,10 @@ import { OrigamiUnitIconComponent } from './origami-unit-icon';
   `,
 })
 export class Local2PBarComponent {
+  protected readonly i18n = inject(I18nService);
+
   readonly hud = input.required<HudSnapshot>();
+  readonly landscape = input<boolean>(false);
 
   readonly selectLane = output<{ faction: Faction; lane: number }>();
   readonly spawnUnit = output<{ faction: Faction; unitType: UnitType }>();
@@ -151,8 +157,6 @@ export class Local2PBarComponent {
 
   protected readonly lanes = LANES;
   protected readonly unitOrder = UNIT_ORDER;
-  protected readonly toPersianDigits = toPersianDigits;
-  protected readonly formatCooldownFa = formatCooldownFa;
 
   protected readonly sides = computed(() => [
     { faction: 'player' as const, fHud: this.hud().p1, isLeft: true },

@@ -1,7 +1,7 @@
-import { Component, input, output } from '@angular/core';
-import { COMMANDERS, DIFFICULTIES } from '../game/constants';
-import { LeaderboardEntry } from '../game/types';
-import { formatTimeFa, toPersianDigits } from '../game/utils';
+import { Component, inject, input, output } from '@angular/core';
+import { DIFFICULTY_ORDER } from '../game/constants';
+import { Difficulty, LeaderboardEntry } from '../game/types';
+import { I18nService } from '../services/i18n.service';
 import { CommanderEmblemComponent } from './commander-emblem';
 
 @Component({
@@ -10,8 +10,8 @@ import { CommanderEmblemComponent } from './commander-emblem';
   imports: [CommanderEmblemComponent],
   template: `
     <div class="absolute inset-0 bg-[#292524]/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 z-40">
-      <div class="w-full max-w-lg bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-4 sm:p-5 shadow-[6px_6px_0px_#292524] max-h-[90dvh] flex flex-col">
-        <div class="flex items-center justify-between gap-2 mb-3">
+      <div class="w-full max-w-lg bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-3.5 sm:p-5 shadow-[6px_6px_0px_#292524] max-h-[90%] flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
           <div class="flex items-center gap-2">
             <span class="p-1.5 bg-amber-100 border border-[#292524] rounded text-amber-800">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -24,11 +24,11 @@ import { CommanderEmblemComponent } from './commander-emblem';
               </svg>
             </span>
             <div>
-              <h2 class="text-base sm:text-lg font-black text-[#1E3A8A] leading-tight">
-                جدول برترین‌های کاغذافزار
+              <h2 class="text-sm sm:text-lg font-black text-[#1E3A8A] leading-tight">
+                {{ i18n.t().leaderboardTitle }}
               </h2>
               <div class="text-[10px] font-bold text-[#57534E]">
-                {{ source() === 'edge' ? 'همگام با پردازش لبه آروان' : 'ذخیره محلی دستگاه (آفلاین)' }}
+                {{ source() === 'edge' ? i18n.t().lbSourceEdge : i18n.t().lbSourceLocal }}
               </div>
             </div>
           </div>
@@ -37,7 +37,7 @@ import { CommanderEmblemComponent } from './commander-emblem';
             type="button"
             (click)="closeModal.emit()"
             class="p-1.5 bg-[#F6F1E5] border border-[#292524] rounded hover:bg-[#EAE2CF] cursor-pointer"
-            title="بستن"
+            [title]="i18n.t().closeBtn"
           >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 6 6 18" /><path d="m6 6 12 12" />
@@ -45,26 +45,48 @@ import { CommanderEmblemComponent } from './commander-emblem';
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
+        <!-- Difficulty Filter Tabs -->
+        <div class="grid grid-cols-4 gap-1 p-1 bg-[#EAE2CF] border border-[#292524] rounded-md mb-2.5">
+          <button
+            type="button"
+            (click)="filterChange.emit('all')"
+            class="py-1 rounded text-[11px] font-extrabold cursor-pointer transition-colors"
+            [class]="activeFilter() === 'all' ? 'bg-[#1D4ED8] text-white' : 'bg-[#FAF6EC] text-[#292524] hover:bg-white'"
+          >
+            {{ i18n.t().lbAll }}
+          </button>
+          @for (did of diffOrder; track did) {
+            <button
+              type="button"
+              (click)="filterChange.emit(did)"
+              class="py-1 rounded text-[11px] font-extrabold cursor-pointer transition-colors"
+              [class]="
+                activeFilter() === did
+                  ? did === 'hard'
+                    ? 'bg-[#B91C1C] text-white'
+                    : 'bg-[#292524] text-[#FAF6EC]'
+                  : 'bg-[#FAF6EC] text-[#292524] hover:bg-white'
+              "
+            >
+              {{ i18n.diff(did) }}
+            </button>
+          }
+        </div>
+
+        <div class="flex-1 overflow-y-auto space-y-1.5 pr-0.5 min-h-[120px]">
           @if (loading()) {
             <div class="py-8 text-center text-xs font-bold text-[#57534E]">
-              در حال دریافت رتبه‌بندی...
+              {{ i18n.t().lbLoading }}
             </div>
           } @else if (entries().length === 0) {
             <div class="py-8 px-4 bg-[#F6F1E5] border border-dashed border-[#292524]/40 rounded-md text-center text-xs text-[#57534E] leading-relaxed">
-              هنوز امتیازی در حالت تک‌نفره ثبت نشده است. اولین نبرد تک‌نفره را به پایان برسانید تا نامتان در جدول ثبت شود!
+              {{ i18n.t().lbEmpty }}
             </div>
           } @else {
             @for (entry of entries(); track $index) {
               <div
-                class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#292524]"
-                [class]="
-                  $index === 0
-                    ? 'bg-amber-50'
-                    : $index === 1
-                      ? 'bg-[#F6F1E5]'
-                      : 'bg-white/70'
-                "
+                class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[#292524]"
+                [class]="$index === 0 ? 'bg-amber-50' : $index === 1 ? 'bg-[#F6F1E5]' : 'bg-white/70'"
               >
                 <div class="flex items-center gap-2 min-w-0">
                   <span
@@ -79,7 +101,7 @@ import { CommanderEmblemComponent } from './commander-emblem';
                             : 'bg-[#EAE2CF] text-[#57534E]'
                     "
                   >
-                    {{ toPersianDigits($index + 1) }}
+                    {{ i18n.num($index + 1) }}
                   </span>
 
                   <app-commander-emblem [id]="entry.commanderId" svgClass="w-6 h-6 shrink-0" />
@@ -89,12 +111,12 @@ import { CommanderEmblemComponent } from './commander-emblem';
                       {{ entry.playerName }}
                     </div>
                     <div class="text-[10px] text-[#57534E] flex items-center gap-1.5">
-                      <span>{{ getCommanderName(entry.commanderId) }}</span>
+                      <span>{{ i18n.commander(entry.commanderId).name }}</span>
                       <span>•</span>
-                      <span>{{ getDiffName(entry.difficulty) }}</span>
+                      <span>{{ i18n.diff(entry.difficulty) }}</span>
                       <span>•</span>
                       <span dir="ltr" class="tabular-nums inline-block" style="unicode-bidi: isolate">
-                        {{ formatTimeFa(entry.durationSeconds) }}
+                        {{ i18n.time(entry.durationSeconds) }}
                       </span>
                     </div>
                   </div>
@@ -105,7 +127,7 @@ import { CommanderEmblemComponent } from './commander-emblem';
                   class="text-sm sm:text-base font-black text-[#1D4ED8] tabular-nums shrink-0"
                   style="unicode-bidi: isolate"
                 >
-                  {{ toPersianDigits(entry.score) }}
+                  {{ i18n.num(entry.score) }}
                 </div>
               </div>
             }
@@ -117,27 +139,21 @@ import { CommanderEmblemComponent } from './commander-emblem';
           (click)="closeModal.emit()"
           class="mt-3 w-full py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold text-sm rounded-md border-2 border-[#292524] shadow-[2px_2px_0px_#292524] cursor-pointer"
         >
-          بستن
+          {{ i18n.t().closeBtn }}
         </button>
       </div>
     </div>
   `,
 })
 export class LeaderboardModalComponent {
+  protected readonly i18n = inject(I18nService);
+  protected readonly diffOrder = DIFFICULTY_ORDER;
+
   readonly entries = input.required<LeaderboardEntry[]>();
   readonly source = input.required<'edge' | 'local'>();
   readonly loading = input<boolean>(false);
+  readonly activeFilter = input<Difficulty | 'all'>('all');
 
+  readonly filterChange = output<Difficulty | 'all'>();
   readonly closeModal = output<void>();
-
-  protected readonly toPersianDigits = toPersianDigits;
-  protected readonly formatTimeFa = formatTimeFa;
-
-  protected getCommanderName(cid: LeaderboardEntry['commanderId']): string {
-    return COMMANDERS[cid]?.nameFa ?? 'فرمانده';
-  }
-
-  protected getDiffName(did: LeaderboardEntry['difficulty']): string {
-    return DIFFICULTIES[did]?.nameFa ?? 'معمولی';
-  }
 }

@@ -1,33 +1,54 @@
 import { Injectable } from '@angular/core';
 import {
   DailyDeskRule,
+  Difficulty,
   LeaderboardEntry,
   MatchSummary,
   ScoreSubmissionResult,
 } from '../game/types';
+import { Lang } from './i18n.service';
 
 const STORAGE_KEY_HISTORY = 'kaghazafzar_history_v1';
 const STORAGE_KEY_BEST = 'kaghazafzar_best_v1';
-const STORAGE_KEY_LEADERBOARD = 'kaghazafzar_leaderboard_v1';
+const STORAGE_KEY_LEADERBOARD = 'kaghazafzar_leaderboard_v2';
 const STORAGE_KEY_PLAYER_NAME = 'kaghazafzar_player_name_v1';
 
-const DAILY_NOTES: readonly Omit<DailyDeskRule, 'bestScore'>[] = [
-  {
-    id: 'note-01',
-    title: 'نکته امروز',
-    description: 'اگر مصرف ظرفیت میز از سقف بیشتر شود، میز شلوغ می‌شود و منگنه‌زن خاموش می‌گردد!',
-  },
-  {
-    id: 'note-02',
-    title: 'نکته امروز',
-    description: 'کرگدن به موشک شلیک نمی‌کند؛ همیشه کنار کرگدن یک ستاره بفرستید.',
-  },
-  {
-    id: 'note-03',
-    title: 'نکته امروز',
-    description: 'بازی در درجه «سخت» ضریب امتیاز ×۱.۳ به امتیاز نهایی اضافه می‌کند.',
-  },
-];
+const DAILY_NOTES: Record<Lang, readonly Omit<DailyDeskRule, 'bestScore'>[]> = {
+  fa: [
+    {
+      id: 'note-01',
+      title: 'نکته امروز',
+      description: 'اگر مصرف ظرفیت میز از سقف بیشتر شود، میز شلوغ می‌شود و منگنه‌زن خاموش می‌گردد!',
+    },
+    {
+      id: 'note-02',
+      title: 'نکته امروز',
+      description: 'کرگدن به موشک شلیک نمی‌کند؛ همیشه کنار کرگدن یک ستاره بفرستید.',
+    },
+    {
+      id: 'note-03',
+      title: 'نکته امروز',
+      description: 'بازی در درجه «سخت» ضریب امتیاز ×۱.۳ به امتیاز نهایی اضافه می‌کند.',
+    },
+  ],
+  en: [
+    {
+      id: 'note-01',
+      title: 'Desk Tip',
+      description: 'If modules exceed Desk Capacity, the desk gets cluttered and your Auto-Stapler shuts down!',
+    },
+    {
+      id: 'note-02',
+      title: 'Tactical Tip',
+      description: 'Cardboard Rhinos cannot hit air Jets; always escort them with a Folded Star.',
+    },
+    {
+      id: 'note-03',
+      title: 'Competition Tip',
+      description: 'Playing on Hard difficulty awards a ×1.3 tactical score multiplier!',
+    },
+  ],
+};
 
 @Injectable({ providedIn: 'root' })
 export class EdgeService {
@@ -65,12 +86,12 @@ export class EdgeService {
     }
   }
 
-  async fetchDailyDeskRule(): Promise<DailyDeskRule> {
+  async fetchDailyDeskRule(lang: Lang = 'fa'): Promise<DailyDeskRule> {
     const bestRaw = localStorage.getItem(STORAGE_KEY_BEST);
     const localBest = bestRaw ? parseInt(bestRaw, 10) || 0 : 0;
 
     const baseUrl = this.getEdgeBaseUrl();
-    if (baseUrl) {
+    if (baseUrl && lang === 'fa') {
       try {
         const res = await this.fetchWithTimeout(`${baseUrl}/daily`);
         if (res.ok) {
@@ -86,12 +107,13 @@ export class EdgeService {
           }
         }
       } catch {
-        // Fallback smoothly to local rule
+        // Fallback to local rule
       }
     }
 
-    const dayIndex = new Date().getDate() % DAILY_NOTES.length;
-    const note = DAILY_NOTES[dayIndex] ?? DAILY_NOTES[0];
+    const list = DAILY_NOTES[lang];
+    const dayIndex = new Date().getDate() % list.length;
+    const note = list[dayIndex] ?? list[0];
     return {
       ...note,
       bestScore: localBest,
@@ -99,8 +121,13 @@ export class EdgeService {
     };
   }
 
-  async submitMatchScore(summary: MatchSummary, playerName?: string): Promise<ScoreSubmissionResult> {
-    const nickname = (playerName?.trim() || this.getSavedPlayerName() || 'فرمانده مهمان').slice(0, 20);
+  async submitMatchScore(
+    summary: MatchSummary,
+    playerName?: string,
+    lang: Lang = 'fa'
+  ): Promise<ScoreSubmissionResult> {
+    const defaultNick = lang === 'en' ? 'Guest Commander' : 'فرمانده مهمان';
+    const nickname = (playerName?.trim() || this.getSavedPlayerName() || defaultNick).slice(0, 20);
     const prevBest = parseInt(localStorage.getItem(STORAGE_KEY_BEST) || '0', 10) || 0;
     const isNewRecord = summary.tacticalScore > prevBest;
     const localBest = isNewRecord ? summary.tacticalScore : prevBest;
@@ -115,8 +142,12 @@ export class EdgeService {
       localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history.slice(0, 20)));
 
       const rawLb = localStorage.getItem(STORAGE_KEY_LEADERBOARD);
-      const lb: LeaderboardEntry[] = rawLb ? (JSON.parse(rawLb) as LeaderboardEntry[]) : [];
-      lb.push({
+      const allLb: Record<Difficulty, LeaderboardEntry[]> = rawLb
+        ? (JSON.parse(rawLb) as Record<Difficulty, LeaderboardEntry[]>)
+        : { easy: [], normal: [], hard: [] };
+
+      const bucket = allLb[summary.difficulty] ?? [];
+      bucket.push({
         playerName: nickname,
         commanderId: summary.commanderId,
         difficulty: summary.difficulty,
@@ -124,8 +155,9 @@ export class EdgeService {
         durationSeconds: summary.durationSeconds,
         createdAt: Date.now(),
       });
-      lb.sort((a, b) => b.score - a.score);
-      localStorage.setItem(STORAGE_KEY_LEADERBOARD, JSON.stringify(lb.slice(0, 15)));
+      bucket.sort((a, b) => b.score - a.score);
+      allLb[summary.difficulty] = bucket.slice(0, 15);
+      localStorage.setItem(STORAGE_KEY_LEADERBOARD, JSON.stringify(allLb));
     } catch {
       // Ignore storage quota errors
     }
@@ -155,11 +187,14 @@ export class EdgeService {
     return { saved: true, isNewRecord, bestScore: localBest, source: 'local' };
   }
 
-  async fetchLeaderboard(): Promise<{ entries: LeaderboardEntry[]; source: 'edge' | 'local' }> {
+  async fetchLeaderboard(
+    difficulty: Difficulty | 'all' = 'all'
+  ): Promise<{ entries: LeaderboardEntry[]; source: 'edge' | 'local' }> {
     const baseUrl = this.getEdgeBaseUrl();
     if (baseUrl) {
       try {
-        const res = await this.fetchWithTimeout(`${baseUrl}/leaderboard`);
+        const qs = difficulty === 'all' ? '' : `?difficulty=${difficulty}`;
+        const res = await this.fetchWithTimeout(`${baseUrl}/leaderboard${qs}`);
         if (res.ok) {
           const entries = (await res.json()) as LeaderboardEntry[];
           return { entries, source: 'edge' };
@@ -171,8 +206,15 @@ export class EdgeService {
 
     try {
       const rawLb = localStorage.getItem(STORAGE_KEY_LEADERBOARD);
-      const entries = rawLb ? (JSON.parse(rawLb) as LeaderboardEntry[]) : [];
-      return { entries, source: 'local' };
+      if (!rawLb) return { entries: [], source: 'local' };
+      const allLb = JSON.parse(rawLb) as Record<Difficulty, LeaderboardEntry[]>;
+      if (difficulty === 'all') {
+        const merged = [...(allLb.easy ?? []), ...(allLb.normal ?? []), ...(allLb.hard ?? [])]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 20);
+        return { entries: merged, source: 'local' };
+      }
+      return { entries: allLb[difficulty] ?? [], source: 'local' };
     } catch {
       return { entries: [], source: 'local' };
     }

@@ -1,12 +1,8 @@
 /**
  * ArvanCloud Edge Compute Worker for Paperbender (کاغذافزار)
  * - GET  /api/edge/daily       -> Daily synchronized desk tip & challenge rule
- * - POST /api/edge/score       -> Anti-cheat validation + leaderboard record submission
- * - GET  /api/edge/leaderboard -> Top tactical scores
- *
- * Compatible with Cloudflare/ArvanCloud Edge Worker standard `fetch(request, env)` handler.
- * If an Edge KV namespace binding `PAPERBENDER_KV` is attached, scores persist globally across edges;
- * otherwise it falls back cleanly to in-memory edge isolate storage.
+ * - POST /api/edge/score       -> Anti-cheat validation + difficulty-scoped leaderboard submission
+ * - GET  /api/edge/leaderboard -> Top tactical scores (optional ?difficulty=easy|normal|hard)
  */
 
 const DAILY_RULES = [
@@ -27,7 +23,7 @@ const DAILY_RULES = [
   },
 ];
 
-const memoryLeaderboard = [];
+const memoryLeaderboards = { easy: [], normal: [], hard: [] };
 
 function corsHeaders() {
   return {
@@ -39,10 +35,11 @@ function corsHeaders() {
 }
 
 function jsonResponse(payload, status = 200) {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: corsHeaders(),
-  });
+  return new Response(JSON.stringify(payload), { status, headers: corsHeaders() });
+}
+
+function normalizeDiff(diff) {
+  return diff === 'easy' || diff === 'hard' ? diff : 'normal';
 }
 
 function validateMatchSummary(body) {
@@ -53,49 +50,39 @@ function validateMatchSummary(body) {
   const crumpled = Number(body.enemyUnitsCrumpled);
   const objSeconds = Number(body.objectiveControlSeconds);
 
-  if (!Number.isFinite(duration) || duration < 8 || duration > 3600) {
-    return 'Invalid match duration';
-  }
-  if (!Number.isFinite(score) || score < 0 || score > 25000) {
-    return 'Score out of bounds';
-  }
-  if (!Number.isFinite(folded) || folded < 0 || folded > 500) {
-    return 'Invalid unit count';
-  }
-  if (!Number.isFinite(crumpled) || crumpled < 0 || crumpled > 500) {
-    return 'Invalid defeated count';
-  }
+  if (!Number.isFinite(duration) || duration < 8 || duration > 3600) return 'Invalid duration';
+  if (!Number.isFinite(score) || score < 0 || score > 25000) return 'Score out of bounds';
+  if (!Number.isFinite(folded) || folded < 0 || folded > 500) return 'Invalid unit count';
+  if (!Number.isFinite(crumpled) || crumpled < 0 || crumpled > 500) return 'Invalid defeated count';
   if (!Number.isFinite(objSeconds) || objSeconds < 0 || objSeconds > duration + 5) {
     return 'Objective control duration exceeds match length';
   }
 
-  // Recompute maximum plausible score server-side on the Edge
   const diffMult = body.difficulty === 'hard' ? 1.3 : body.difficulty === 'easy' ? 0.85 : 1.0;
   const maxPlausible = Math.round(
     (1000 + 500 + objSeconds * 6 + crumpled * 35 + 400) * diffMult
   );
-  if (score > maxPlausible + 50) {
-    return 'Score failed edge integrity verification';
-  }
+  if (score > maxPlausible + 50) return 'Score failed edge integrity verification';
 
   return null;
 }
 
-async function readLeaderboard(env) {
+async function readAllLeaderboards(env) {
   if (env && env.PAPERBENDER_KV) {
-    const raw = await env.PAPERBENDER_KV.get('leaderboard_v1');
-    return raw ? JSON.parse(raw) : [];
+    const raw = await env.PAPERBENDER_KV.get('leaderboard_v2');
+    return raw ? JSON.parse(raw) : { easy: [], normal: [], hard: [] };
   }
-  return memoryLeaderboard;
+  return memoryLeaderboards;
 }
 
-async function writeLeaderboard(env, entries) {
+async function writeAllLeaderboards(env, data) {
   if (env && env.PAPERBENDER_KV) {
-    await env.PAPERBENDER_KV.put('leaderboard_v1', JSON.stringify(entries));
+    await env.PAPERBENDER_KV.put('leaderboard_v2', JSON.stringify(data));
     return;
   }
-  memoryLeaderboard.length = 0;
-  memoryLeaderboard.push(...entries);
+  memoryLeaderboards.easy = data.easy;
+  memoryLeaderboards.normal = data.normal;
+  memoryLeaderboards.hard = data.hard;
 }
 
 export default {
@@ -109,18 +96,25 @@ export default {
 
     if (request.method === 'GET' && path.endsWith('/daily')) {
       const dayIdx = new Date().getUTCDate() % DAILY_RULES.length;
-      const lb = await readLeaderboard(env);
-      const bestScore = lb.length > 0 ? lb[0].score : 0;
-      return jsonResponse({
-        ...DAILY_RULES[dayIdx],
-        bestScore,
-        source: 'edge',
-      });
+      const all = await readAllLeaderboards(env);
+      const bestScore = Math.max(
+        all.easy[0]?.score || 0,
+        all.normal[0]?.score || 0,
+        all.hard[0]?.score || 0
+      );
+      return jsonResponse({ ...DAILY_RULES[dayIdx], bestScore, source: 'edge' });
     }
 
     if (request.method === 'GET' && path.endsWith('/leaderboard')) {
-      const lb = await readLeaderboard(env);
-      return jsonResponse(lb.slice(0, 20));
+      const diffParam = url.searchParams.get('difficulty');
+      const all = await readAllLeaderboards(env);
+      if (diffParam === 'easy' || diffParam === 'normal' || diffParam === 'hard') {
+        return jsonResponse((all[diffParam] || []).slice(0, 20));
+      }
+      const merged = [...(all.easy || []), ...(all.normal || []), ...(all.hard || [])]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 20);
+      return jsonResponse(merged);
     }
 
     if (request.method === 'POST' && path.endsWith('/score')) {
@@ -132,30 +126,31 @@ export default {
       }
 
       const validationError = validateMatchSummary(body);
-      if (validationError) {
-        return jsonResponse({ error: validationError }, 422);
-      }
+      if (validationError) return jsonResponse({ error: validationError }, 422);
 
-      const lb = await readLeaderboard(env);
-      const prevBest = lb.length > 0 ? lb[0].score : 0;
+      const diff = normalizeDiff(body.difficulty);
+      const all = await readAllLeaderboards(env);
+      const list = all[diff] || [];
+      const prevBest = list.length > 0 ? list[0].score : 0;
+
       const entry = {
         playerName: String(body.playerName || 'فرمانده مهمان').slice(0, 24),
         commanderId: String(body.commanderId || 'fan_gust'),
-        difficulty: String(body.difficulty || 'normal'),
+        difficulty: diff,
         score: Math.round(Number(body.tacticalScore)),
         durationSeconds: Math.round(Number(body.durationSeconds)),
         createdAt: Date.now(),
       };
 
-      lb.push(entry);
-      lb.sort((a, b) => b.score - a.score);
-      const trimmed = lb.slice(0, 20);
-      await writeLeaderboard(env, trimmed);
+      list.push(entry);
+      list.sort((a, b) => b.score - a.score);
+      all[diff] = list.slice(0, 20);
+      await writeAllLeaderboards(env, all);
 
       return jsonResponse({
         saved: true,
         isNewRecord: entry.score > prevBest,
-        bestScore: trimmed[0]?.score ?? entry.score,
+        bestScore: all[diff][0]?.score ?? entry.score,
         source: 'edge',
       });
     }
