@@ -30,9 +30,9 @@ import { OrigamiUnitIconComponent } from './origami-unit-icon';
 
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1.5">
           <!-- Row 1 on mobile: Economy + Lanes + Modules -->
-          <div class="flex items-center justify-between lg:justify-start gap-1.5 overflow-x-auto">
-            <div class="flex items-center gap-1 px-2 py-1 bg-[#F6F1E5] border-2 border-[#292524] rounded-md shadow-[1px_1px_0px_#292524] shrink-0">
-              <span dir="ltr" class="text-sm sm:text-lg font-extrabold text-[#1D4ED8] leading-none tabular-nums inline-block" style="unicode-bidi: isolate">
+          <div class="flex items-center justify-between lg:justify-start gap-1 sm:gap-1.5">
+            <div class="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 bg-[#F6F1E5] border-2 border-[#292524] rounded-md shadow-[1px_1px_0px_#292524] shrink-0">
+              <span dir="ltr" class="text-xs sm:text-lg font-extrabold text-[#1D4ED8] leading-none tabular-nums inline-block" style="unicode-bidi: isolate">
                 {{ toPersianDigits(p1().sheets) }}
               </span>
               <span class="hidden sm:inline text-[10px] font-bold text-[#57534E]">برگه</span>
@@ -56,7 +56,7 @@ import { OrigamiUnitIconComponent } from './origami-unit-icon';
                 <button
                   type="button"
                   (click)="selectLane.emit(lane.index)"
-                  class="px-1.5 sm:px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold transition-colors flex items-center gap-0.5 sm:gap-1 cursor-pointer"
+                  class="px-1 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] sm:text-[11px] font-bold transition-colors flex items-center gap-0.5 sm:gap-1 cursor-pointer"
                   [class]="
                     p1().selectedLane === lane.index
                       ? 'bg-[#1D4ED8] text-white shadow-[1px_1px_0px_#292524]'

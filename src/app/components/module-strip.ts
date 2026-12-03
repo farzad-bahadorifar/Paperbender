@@ -12,17 +12,18 @@ import { toPersianDigits } from '../game/utils';
   selector: 'app-module-strip',
   standalone: true,
   template: `
-    <div class="flex items-center gap-1">
+    <div class="flex items-center" [class]="compact() ? 'gap-0.5' : 'gap-1'">
       <div
         title="ظرفیت میز (مصرف / سقف)"
-        class="px-1.5 py-1 rounded border text-[10px] font-extrabold flex flex-col items-center justify-center leading-tight shrink-0"
+        class="py-0.5 rounded border text-[9px] sm:text-[10px] font-extrabold flex flex-col items-center justify-center leading-tight shrink-0"
         [class]="
-          factionHud().overloaded
+          (compact() ? 'px-1 ' : 'px-1.5 py-1 ') +
+          (factionHud().overloaded
             ? 'bg-red-100 text-red-900 border-red-700 animate-pulse'
-            : 'bg-[#EAE2CF] text-[#292524] border-[#292524]'
+            : 'bg-[#EAE2CF] text-[#292524] border-[#292524]')
         "
       >
-        <span class="text-[9px]">{{ factionHud().overloaded ? 'میز شلوغ!' : 'ظرفیت میز' }}</span>
+        <span class="text-[8px] sm:text-[9px]">{{ factionHud().overloaded ? 'شلوغ!' : compact() ? 'ظرفیت' : 'ظرفیت میز' }}</span>
         <span dir="ltr" class="tabular-nums inline-block" style="unicode-bidi: isolate">
           {{ toPersianDigits(factionHud().deskUsed) }}/{{ toPersianDigits(factionHud().deskCapacity) }}
         </span>
@@ -34,11 +35,12 @@ import { toPersianDigits } from '../game/utils';
           (click)="upgrade.emit(mid)"
           [disabled]="!isEnabled(mid)"
           [title]="getTitle(mid)"
-          class="px-1.5 py-1 rounded border border-[#292524] text-center transition-all leading-tight"
+          class="rounded border border-[#292524] text-center transition-all leading-tight"
           [class]="
-            isEnabled(mid)
+            (compact() ? 'px-1 py-0.5 ' : 'px-1.5 py-1 ') +
+            (isEnabled(mid)
               ? 'bg-[#F6F1E5] hover:bg-white shadow-[1px_1px_0px_#292524] cursor-pointer'
-              : 'bg-[#E6DEC8]/70 opacity-60 cursor-not-allowed'
+              : 'bg-[#E6DEC8]/70 opacity-60 cursor-not-allowed')
           "
         >
           <div class="flex items-center justify-center gap-0.5 text-[10px] font-extrabold text-[#292524]">
