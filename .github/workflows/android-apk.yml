@@ -36,14 +36,8 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Configure Landscape Fullscreen Orientation
-        run: |
-          python3 -c "
-          p = 'android/app/src/main/AndroidManifest.xml'
-          s = open(p).read()
-          s = s.replace('<activity', '<activity android:screenOrientation=\"sensorLandscape\"', 1)
-          open(p, 'w').write(s)
-          "
+      - name: Patch Android Landscape, Immersive Fullscreen, Name & Custom Icon
+        run: python3 scripts/patch-android.py
 
       - name: Build Debug APK
         working-directory: android
@@ -52,5 +46,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kaghazafzar-android-apk
+          name: paperbender-android-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk

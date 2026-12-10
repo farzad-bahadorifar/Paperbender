@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+@custom-variant short {
+  @media (max-height: 520px) {
+    @slot;
+  }
+  @media (max-width: 520px) and (orientation: portrait) {
+    @slot;
+  }
+}
+
 @layer base {
   html,
   body {

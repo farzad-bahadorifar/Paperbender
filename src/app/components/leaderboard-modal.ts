@@ -9,8 +9,8 @@ import { CommanderEmblemComponent } from './commander-emblem';
   standalone: true,
   imports: [CommanderEmblemComponent],
   template: `
-    <div class="absolute inset-0 bg-[#292524]/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 z-40">
-      <div class="w-full max-w-lg bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-3.5 sm:p-5 shadow-[6px_6px_0px_#292524] max-h-[90%] flex flex-col">
+    <div class="absolute inset-0 bg-[#292524]/55 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 short:p-2 z-50">
+      <div class="w-full max-w-lg bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-3.5 sm:p-5 short:p-3 shadow-[6px_6px_0px_#292524] max-h-[94%] flex flex-col">
         <div class="flex items-center justify-between gap-2 mb-2.5">
           <div class="flex items-center gap-2">
             <span class="p-1.5 bg-amber-100 border border-[#292524] rounded text-amber-800">
