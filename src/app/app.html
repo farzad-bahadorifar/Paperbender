@@ -3,7 +3,7 @@
   class="overflow-hidden select-none flex flex-col bg-[#F6F1E5] text-[#292524]"
   [class]="
     isPortraitMobile()
-      ? 'fixed top-0 left-0 w-[100dvh] h-[100dvw] origin-top-left [transform:translateX(100dvw)_rotate(90deg)]'
+      ? 'fixed top-0 left-0 w-[100svh] h-[100svw] origin-top-left [transform:translateX(100svw)_rotate(90deg)]'
       : 'relative h-[100dvh] w-screen'
   "
 >
@@ -59,14 +59,36 @@
   @if (hud()?.status === 'start') {
     <div class="absolute inset-0 bg-[#292524]/45 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4 short:p-1.5 z-30">
       <div class="w-full max-w-2xl short:max-w-3xl bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-3.5 sm:p-5 short:p-2.5 shadow-[6px_6px_0px_#292524] max-h-[96%] overflow-y-auto relative">
-        <!-- Language Switcher -->
-        <button
-          type="button"
-          (click)="toggleLang()"
-          class="absolute top-3 left-3 short:top-2 short:left-2 px-2 py-1 short:py-0.5 bg-[#EAE2CF] hover:bg-[#DDD3BA] border border-[#292524] rounded text-[11px] font-black text-[#292524] shadow-[1px_1px_0px_#292524] cursor-pointer"
-        >
-          {{ i18n.lang() === 'fa' ? 'English' : 'فارسی' }}
-        </button>
+        <!-- Language Switcher + Audio Mute Toggle -->
+        <div class="absolute top-3 left-3 short:top-2 short:left-2 flex items-center gap-1.5">
+          <button
+            type="button"
+            (click)="toggleMute()"
+            [title]="muted() ? i18n.t().unmuteTitle : i18n.t().muteTitle"
+            class="p-1.5 short:p-1 bg-[#F6F1E5] hover:bg-[#EAE2CF] border border-[#292524] rounded shadow-[1px_1px_0px_#292524] cursor-pointer"
+          >
+            @if (muted()) {
+              <svg class="w-3.5 h-3.5 text-[#57534E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="22" x2="16" y1="9" y2="15" />
+                <line x1="16" x2="22" y1="9" y2="15" />
+              </svg>
+            } @else {
+              <svg class="w-3.5 h-3.5 text-[#292524]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+            }
+          </button>
+          <button
+            type="button"
+            (click)="toggleLang()"
+            class="px-2 py-1 short:py-0.5 bg-[#EAE2CF] hover:bg-[#DDD3BA] border border-[#292524] rounded text-[11px] font-black text-[#292524] shadow-[1px_1px_0px_#292524] cursor-pointer"
+          >
+            {{ i18n.lang() === 'fa' ? 'English' : 'فارسی' }}
+          </button>
+        </div>
 
         <!-- Title + Subtitle -->
         <div class="text-center mb-3 short:mb-1.5 short:flex short:items-baseline short:justify-center short:gap-2">
@@ -237,9 +259,12 @@
                 type="text"
                 maxlength="20"
                 [value]="playerName()"
+                [readOnly]="isPortraitMobile()"
+                (click)="onPlayerNameFieldClick()"
                 (input)="onPlayerNameInput($event)"
                 [placeholder]="i18n.t().nicknamePlaceholder"
                 class="flex-1 min-w-[130px] px-2.5 py-1.5 short:py-1 text-xs font-bold bg-[#F6F1E5] border border-[#292524] rounded focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                [class.cursor-pointer]="isPortraitMobile()"
               />
               <button
                 type="button"
@@ -449,3 +474,48 @@
     </div>
   }
 </div>
+
+<!-- PORTRAIT MOBILE UNROTATED NICKNAME MODAL (Sibling outside rotated container) -->
+@if (showPortraitNameModal()) {
+  <div
+    [dir]="i18n.isRtl() ? 'rtl' : 'ltr'"
+    class="fixed inset-0 z-50 bg-[#292524]/60 backdrop-blur-[2px] flex items-start justify-center p-4 pt-8"
+    (click)="closePortraitNameModal()"
+  >
+    <div
+      class="w-full max-w-sm bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-4 shadow-[6px_6px_0px_#292524]"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="text-sm font-black text-[#1E3A8A] mb-2">
+        {{ i18n.lang() === 'fa' ? 'نام بازیکن در جدول برترین‌ها' : 'Player Name for Leaderboard' }}
+      </div>
+      <input
+        #portraitNameInput
+        type="text"
+        maxlength="20"
+        [value]="tempPlayerName()"
+        (input)="onTempPlayerNameInput($event)"
+        (keydown.enter)="savePortraitNameModal()"
+        (keydown.escape)="closePortraitNameModal()"
+        [placeholder]="i18n.t().nicknamePlaceholder"
+        class="w-full px-3 py-2 text-sm font-bold bg-[#F6F1E5] border-2 border-[#292524] rounded focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] mb-3"
+      />
+      <div class="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          (click)="closePortraitNameModal()"
+          class="px-3 py-1.5 bg-[#F6F1E5] hover:bg-[#EAE2CF] text-[#292524] font-extrabold text-xs rounded border border-[#292524] cursor-pointer"
+        >
+          {{ i18n.lang() === 'fa' ? 'انصراف' : 'Cancel' }}
+        </button>
+        <button
+          type="button"
+          (click)="savePortraitNameModal()"
+          class="px-4 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-extrabold text-xs rounded border border-[#292524] shadow-[2px_2px_0px_#292524] cursor-pointer"
+        >
+          {{ i18n.lang() === 'fa' ? 'تأیید' : 'Confirm' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

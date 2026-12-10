@@ -1,4 +1,4 @@
-import { soundEngine } from './audio';
+import { MusicMood, soundEngine } from './audio';
 import {
   BASE_CONFIG,
   BASE_MODULES,
@@ -82,6 +82,8 @@ export class KaghazAfzarEngine {
   bannerNotification: BannerNotification | null = null;
 
   private nextId = 1;
+  private musicMood: MusicMood = 'calm';
+  private battleMoodUntil = -1;
   private onDiscreteEvent: () => void;
   private telemetry = {
     playerUnitsFolded: 0,
@@ -129,6 +131,8 @@ export class KaghazAfzarEngine {
     this.matchTime = 0;
     this.selectedLanes = { player: 1, enemy: 1 };
     this.screenShake = 0;
+    this.musicMood = 'calm';
+    this.battleMoodUntil = -1;
 
     const p1Cmd = this.selectedCommanders.player;
     let p2Cmd = this.selectedCommanders.enemy;
@@ -1250,6 +1254,36 @@ export class KaghazAfzarEngine {
       deskUsed: desk.used,
       overloaded: desk.overloaded,
     };
+  }
+
+  getMusicMood(): MusicMood {
+    if (this.status !== 'playing' && this.status !== 'paused') {
+      this.musicMood = 'calm';
+      this.battleMoodUntil = -1;
+      return 'calm';
+    }
+
+    const playerHpRatio = this.bases.player.hp / this.bases.player.maxHp;
+    const enemyHpRatio = this.bases.enemy.hp / this.bases.enemy.maxHp;
+    const isTense =
+      playerHpRatio < 0.8 ||
+      enemyHpRatio < 0.8 ||
+      this.objective.contested ||
+      this.units.length >= 6 ||
+      this.matchTime >= 45;
+
+    if (isTense) {
+      this.musicMood = 'battle';
+      this.battleMoodUntil = this.matchTime + 15;
+      return 'battle';
+    }
+
+    if (this.musicMood === 'battle' && this.matchTime < this.battleMoodUntil) {
+      return 'battle';
+    }
+
+    this.musicMood = 'calm';
+    return 'calm';
   }
 
   getHudSnapshot(): HudSnapshot {

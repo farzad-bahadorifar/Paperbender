@@ -61,6 +61,7 @@ export class App implements OnInit {
 
   protected readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('battleCanvas');
   protected readonly containerRef = viewChild.required<ElementRef<HTMLElement>>('canvasContainer');
+  protected readonly portraitNameInputRef = viewChild<ElementRef<HTMLInputElement>>('portraitNameInput');
 
   private engine: KaghazAfzarEngine | null = null;
   private renderer: KaghazAfzarRenderer | null = null;
@@ -68,12 +69,14 @@ export class App implements OnInit {
 
   protected readonly hud = signal<HudSnapshot | null>(null);
   protected readonly isPortraitMobile = signal(false);
-  protected readonly muted = signal(false);
+  protected readonly muted = signal(soundEngine.isMuted());
   protected readonly mode = signal<GameMode>('1p');
   protected readonly difficulty = signal<Difficulty>('normal');
   protected readonly p1Commander = signal<CommanderId>('fan_gust');
   protected readonly p2Commander = signal<CommanderId>('archive_stamp');
   protected readonly playerName = signal<string>('');
+  protected readonly showPortraitNameModal = signal(false);
+  protected readonly tempPlayerName = signal<string>('');
   protected readonly showHelpModal = signal(false);
   protected readonly showLeaderboardModal = signal(false);
   protected readonly leaderboardLoading = signal(false);
@@ -111,6 +114,7 @@ export class App implements OnInit {
 
   private syncHudNow(): void {
     if (!this.engine) return;
+    soundEngine.setMusicMood(this.engine.getMusicMood(), this.engine.status === 'paused');
     const snap = this.engine.getHudSnapshot();
     this.hud.set(snap);
 
@@ -149,11 +153,23 @@ export class App implements OnInit {
     this.renderer = renderer;
 
     const handleResize = (): void => {
-      const portraitMobile = window.innerWidth < 768 && window.innerHeight > window.innerWidth;
-      if (this.isPortraitMobile() !== portraitMobile) {
-        this.isPortraitMobile.set(portraitMobile);
+      const activeTag = document.activeElement?.tagName;
+      const isEditingText =
+        this.showPortraitNameModal() || activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+
+      if (!isEditingText) {
+        const isPortraitMedia =
+          typeof window.matchMedia === 'function'
+            ? window.matchMedia('(orientation: portrait)').matches
+            : window.innerHeight > window.innerWidth;
+        const portraitMobile =
+          window.innerWidth < 768 && (isPortraitMedia || window.innerHeight > window.innerWidth);
+
+        if (this.isPortraitMobile() !== portraitMobile) {
+          this.isPortraitMobile.set(portraitMobile);
+        }
+        renderer.setRotated90(portraitMobile);
       }
-      renderer.setRotated90(portraitMobile);
 
       requestAnimationFrame(() => {
         renderer.resize(container.clientWidth, container.clientHeight);
@@ -179,6 +195,7 @@ export class App implements OnInit {
 
       if (now - lastHudSync >= 100) {
         lastHudSync = now;
+        soundEngine.setMusicMood(engine.getMusicMood(), engine.status === 'paused');
         this.hud.set(engine.getHudSnapshot());
       }
 
@@ -186,6 +203,21 @@ export class App implements OnInit {
     };
 
     rafId = requestAnimationFrame(loop);
+
+    const onFirstUnlock = (): void => {
+      soundEngine.unlock();
+      if (soundEngine.isUnlocked()) {
+        window.removeEventListener('pointerdown', onFirstUnlock);
+        window.removeEventListener('keydown', onFirstUnlock);
+      }
+    };
+    window.addEventListener('pointerdown', onFirstUnlock, { passive: true });
+    window.addEventListener('keydown', onFirstUnlock);
+
+    const onVisibilityChange = (): void => {
+      soundEngine.setBackgroundSuspended(document.hidden);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const onKeyDown = (e: KeyboardEvent): void => this.handleKeyDown(e);
     window.addEventListener('keydown', onKeyDown);
@@ -195,6 +227,9 @@ export class App implements OnInit {
       ro.disconnect();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
+      window.removeEventListener('pointerdown', onFirstUnlock);
+      window.removeEventListener('keydown', onFirstUnlock);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('keydown', onKeyDown);
     });
   }
@@ -210,6 +245,10 @@ export class App implements OnInit {
 
     const key = e.key.toLowerCase();
     if (key === 'escape') {
+      if (this.showPortraitNameModal()) {
+        this.closePortraitNameModal();
+        return;
+      }
       if (this.showLeaderboardModal()) {
         this.closeLeaderboard();
         return;
@@ -280,6 +319,36 @@ export class App implements OnInit {
     const input = event.target as HTMLInputElement;
     this.playerName.set(input.value);
     this.edgeService.savePlayerName(input.value);
+  }
+
+  protected onPlayerNameFieldClick(): void {
+    if (this.isPortraitMobile()) {
+      this.openPortraitNameModal();
+    }
+  }
+
+  protected openPortraitNameModal(): void {
+    this.tempPlayerName.set(this.playerName());
+    this.showPortraitNameModal.set(true);
+    setTimeout(() => {
+      this.portraitNameInputRef()?.nativeElement.focus();
+    }, 20);
+  }
+
+  protected onTempPlayerNameInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.tempPlayerName.set(input.value);
+  }
+
+  protected closePortraitNameModal(): void {
+    this.showPortraitNameModal.set(false);
+  }
+
+  protected savePortraitNameModal(): void {
+    const next = this.tempPlayerName();
+    this.playerName.set(next);
+    this.edgeService.savePlayerName(next);
+    this.showPortraitNameModal.set(false);
   }
 
   protected toggleLang(): void {
