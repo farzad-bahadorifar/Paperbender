@@ -362,33 +362,59 @@
   @if ((hud()?.status === 'victory' || hud()?.status === 'defeat') && endSummary(); as summary) {
     <div class="absolute inset-0 bg-[#292524]/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 short:p-2 z-40">
       <div class="w-full max-w-md bg-[#FAF6EC] border-2 border-[#292524] rounded-lg p-5 short:p-3 shadow-[6px_6px_0px_#292524] text-center max-h-[95%] overflow-y-auto">
-        <div
-          class="inline-flex items-center gap-1.5 px-3 py-1 short:py-0.5 rounded-full border-2 border-[#292524] text-xs short:text-[11px] font-extrabold mb-2 short:mb-1"
-          [class]="summary.victory ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-900'"
-        >
-          <svg class="w-4 h-4 short:w-3.5 short:h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-            <path d="M4 22h16" />
-            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-          </svg>
-          <span>
-            @if (summary.mode === '2p') {
-              {{ i18n.t().end2pTitle }}
-            } @else if (saveState().status === 'saving') {
-              {{ i18n.t().endSaving }}
-            } @else if (saveState().status === 'error') {
-              {{ i18n.t().endSaveFailed }}
-            } @else if (saveState().isNewRecord) {
-              {{ i18n.t().endNewRecord }}
-            } @else if (saveState().source === 'edge') {
-              {{ i18n.t().endSavedEdge }}
+        <div class="inline-flex flex-wrap items-center justify-center gap-2 mb-2 short:mb-1">
+          <div
+            class="inline-flex items-center gap-1.5 px-3 py-1 short:py-0.5 rounded-full border-2 text-xs short:text-[11px] font-extrabold"
+            [class]="
+              summary.mode === '1p' && saveState().status === 'error'
+                ? 'bg-red-100 text-red-900 border-[#B91C1C]'
+                : summary.victory
+                  ? 'bg-amber-100 text-amber-900 border-[#292524]'
+                  : 'bg-red-100 text-red-900 border-[#292524]'
+            "
+          >
+            @if (summary.mode === '1p' && saveState().status === 'error') {
+              <svg class="w-4 h-4 short:w-3.5 short:h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="12" />
+                <line x1="12" x2="12.01" y1="16" y2="16" />
+              </svg>
             } @else {
-              {{ i18n.t().endSavedLocal }}
+              <svg class="w-4 h-4 short:w-3.5 short:h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                <path d="M4 22h16" />
+                <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+              </svg>
             }
-          </span>
+            <span>
+              @if (summary.mode === '2p') {
+                {{ i18n.t().end2pTitle }}
+              } @else if (saveState().status === 'saving') {
+                {{ i18n.t().endSaving }}
+              } @else if (saveState().status === 'error') {
+                {{ i18n.t().endSaveFailed }}
+              } @else if (saveState().isNewRecord) {
+                {{ i18n.t().endNewRecord }}
+              } @else if (saveState().source === 'edge') {
+                {{ i18n.t().endSavedRemote }}
+              } @else {
+                {{ i18n.t().endSavedLocal }}
+              }
+            </span>
+          </div>
+
+          @if (summary.mode === '1p' && saveState().status === 'error') {
+            <button
+              type="button"
+              (click)="retrySaveScore()"
+              class="px-2.5 py-1 short:py-0.5 bg-[#FAF6EC] hover:bg-[#EAE2CF] text-[#991B1B] border-2 border-[#B91C1C] rounded-full text-xs short:text-[11px] font-extrabold shadow-[1px_1px_0px_#B91C1C] cursor-pointer"
+            >
+              {{ i18n.t().retrySaveBtn }}
+            </button>
+          }
         </div>
 
         <h2 class="text-3xl short:text-xl font-black mb-3 short:mb-2" [class]="summary.victory ? 'text-[#1D4ED8]' : 'text-[#B91C1C]'">
@@ -489,7 +515,7 @@
       (click)="$event.stopPropagation()"
     >
       <div class="text-sm font-black text-[#1E3A8A] mb-2">
-        {{ i18n.lang() === 'fa' ? 'نام بازیکن در جدول برترین‌ها' : 'Player Name for Leaderboard' }}
+        {{ i18n.lang() === 'fa' ? 'نام بازیکن برای ثبت رکورد' : 'Player Name for Local Records' }}
       </div>
       <input
         #portraitNameInput

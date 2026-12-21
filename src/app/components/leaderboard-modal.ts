@@ -28,7 +28,7 @@ import { CommanderEmblemComponent } from './commander-emblem';
                 {{ i18n.t().leaderboardTitle }}
               </h2>
               <div class="text-[10px] font-bold text-[#57534E]">
-                {{ source() === 'edge' ? i18n.t().lbSourceEdge : i18n.t().lbSourceLocal }}
+                {{ source() === 'edge' ? i18n.t().lbSourceRemote : i18n.t().lbSourceLocal }}
               </div>
             </div>
           </div>

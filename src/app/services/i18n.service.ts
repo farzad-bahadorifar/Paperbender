@@ -56,7 +56,7 @@ interface Translations {
   pauseTipTitle: string;
   restartTipTitle: string;
   menuTipTitle: string;
-  lbSourceEdge: string;
+  lbSourceRemote: string;
   lbSourceLocal: string;
   lbLoading: string;
   lbEmpty: string;
@@ -65,9 +65,10 @@ interface Translations {
   end2pTitle: string;
   endSaving: string;
   endNewRecord: string;
-  endSavedEdge: string;
+  endSavedRemote: string;
   endSavedLocal: string;
   endSaveFailed: string;
+  retrySaveBtn: string;
   endP1Win: string;
   endP2Win: string;
   endVictory: string;
@@ -100,13 +101,13 @@ const DICT: Record<Lang, Translations> = {
     title: 'کاغذافزار',
     subtitle: 'نبرد اوریگامی‌ها',
     mode1p: 'تک‌نفره (هوش مصنوعی)',
-    mode2p: '۲ نفره آفلاین',
+    mode2p: '۲ نفره محلی',
     difficultyLabel: 'سختی:',
     commanderP1: 'انتخاب فرمانده بازیکن ۱ (آبی - چپ):',
     commander1p: 'انتخاب فرمانده (مزیت دائمی + ابرقدرت):',
     commanderP2: 'انتخاب فرمانده بازیکن ۲ (قرمز - راست):',
-    nicknamePlaceholder: 'نام مستعار در جدول برترین‌ها (اختیاری)',
-    leaderboardBtn: 'برترین‌ها',
+    nicknamePlaceholder: 'نام بازیکن برای ثبت رکورد (اختیاری)',
+    leaderboardBtn: 'رکوردها',
     tutorialBtn: 'آموزش سریع (۳ اسلاید)',
     tutorialBadge: 'تازه‌کارید؟',
     startBattle: 'شروع نبرد',
@@ -142,22 +143,23 @@ const DICT: Record<Lang, Translations> = {
     muteTitle: 'قطع صدا',
     unmuteTitle: 'وصل صدا',
     helpTitle: 'آموزش بازی',
-    leaderboardTitle: 'جدول برترین‌ها',
+    leaderboardTitle: 'رکوردهای این دستگاه',
     pauseTipTitle: 'توقف',
     restartTipTitle: 'شروع مجدد',
     menuTipTitle: 'منوی اصلی',
-    lbSourceEdge: 'همگام با پردازش لبه آروان',
-    lbSourceLocal: 'ذخیره محلی دستگاه (آفلاین)',
-    lbLoading: 'در حال دریافت رتبه‌بندی...',
+    lbSourceRemote: 'همگام با سرور',
+    lbSourceLocal: 'ذخیره‌شده در این مرورگر',
+    lbLoading: 'در حال بارگذاری رکوردها...',
     lbEmpty: 'در این درجه سختی هنوز رکوردی ثبت نشده است!',
     lbAll: 'همه',
     closeBtn: 'بستن',
     end2pTitle: 'پایان نبرد ۲ نفره',
-    endSaving: 'در حال ثبت امتیاز...',
-    endNewRecord: 'رکورد جدید ثبت شد!',
-    endSavedEdge: 'در لبه آروان ثبت شد',
-    endSavedLocal: 'امتیاز ذخیره شد',
-    endSaveFailed: 'ذخیره امتیاز تأیید نشد',
+    endSaving: 'در حال ذخیره رکورد...',
+    endNewRecord: 'رکورد شخصی جدید!',
+    endSavedRemote: 'ذخیره شد (این دستگاه و سرور)',
+    endSavedLocal: 'ذخیره شد روی این دستگاه',
+    endSaveFailed: 'ذخیره رکورد ناموفق بود',
+    retrySaveBtn: 'تلاش مجدد',
     endP1Win: 'پیروزی بازیکن ۱ (آبی)!',
     endP2Win: 'پیروزی بازیکن ۲ (قرمز)!',
     endVictory: 'پیروزی گردان!',
@@ -188,13 +190,13 @@ const DICT: Record<Lang, Translations> = {
     title: 'Paperbender',
     subtitle: 'Origami Clash',
     mode1p: '1 Player (vs AI)',
-    mode2p: '2P Offline',
+    mode2p: '2P Local',
     difficultyLabel: 'Difficulty:',
     commanderP1: 'Player 1 Commander (Blue - Left):',
     commander1p: 'Choose Commander (Passive Perk + Superpower):',
     commanderP2: 'Player 2 Commander (Red - Right):',
-    nicknamePlaceholder: 'Nickname for Leaderboard (Optional)',
-    leaderboardBtn: 'Leaderboard',
+    nicknamePlaceholder: 'Player name for local records (Optional)',
+    leaderboardBtn: 'Records',
     tutorialBtn: 'Quick Guide (3 Slides)',
     tutorialBadge: 'New here?',
     startBattle: 'Start Battle',
@@ -230,22 +232,23 @@ const DICT: Record<Lang, Translations> = {
     muteTitle: 'Mute Audio',
     unmuteTitle: 'Unmute Audio',
     helpTitle: 'Quick Guide',
-    leaderboardTitle: 'Leaderboard',
+    leaderboardTitle: 'Local Records',
     pauseTipTitle: 'Pause',
     restartTipTitle: 'Restart',
     menuTipTitle: 'Main Menu',
-    lbSourceEdge: 'Synced with ArvanCloud Edge',
-    lbSourceLocal: 'Local Storage (Offline)',
-    lbLoading: 'Loading leaderboard...',
-    lbEmpty: 'No scores recorded for this difficulty yet!',
+    lbSourceRemote: 'Synced with server',
+    lbSourceLocal: 'Stored in this browser',
+    lbLoading: 'Loading records...',
+    lbEmpty: 'No records saved for this difficulty yet!',
     lbAll: 'All',
     closeBtn: 'Close',
     end2pTitle: '2P Match Complete',
     endSaving: 'Saving score...',
-    endNewRecord: 'New High Score!',
-    endSavedEdge: 'Verified on Arvan Edge',
-    endSavedLocal: 'Score Saved',
-    endSaveFailed: 'Could not confirm score was saved',
+    endNewRecord: 'New Personal Best!',
+    endSavedRemote: 'Saved (device and server)',
+    endSavedLocal: 'Saved on this device',
+    endSaveFailed: 'Failed to save score',
+    retrySaveBtn: 'Retry',
     endP1Win: 'Player 1 (Blue) Wins!',
     endP2Win: 'Player 2 (Red) Wins!',
     endVictory: 'Victory on the Desk!',

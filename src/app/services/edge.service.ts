@@ -15,17 +15,17 @@ const DAILY_NOTES: Record<Lang, readonly Omit<DailyDeskRule, 'bestScore'>[]> = {
   fa: [
     {
       id: 'note-01',
-      title: 'نکته امروز',
+      title: 'نکته بازی',
       description: 'اگر مصرف ظرفیت میز از سقف بیشتر شود، میز شلوغ می‌شود و منگنه‌زن خاموش می‌گردد!',
     },
     {
       id: 'note-02',
-      title: 'نکته امروز',
+      title: 'نکته بازی',
       description: 'کرگدن به موشک شلیک نمی‌کند؛ همیشه کنار کرگدن یک ستاره بفرستید.',
     },
     {
       id: 'note-03',
-      title: 'نکته امروز',
+      title: 'نکته بازی',
       description: 'بازی در درجه «سخت» ضریب امتیاز ×۱.۳ به امتیاز نهایی اضافه می‌کند.',
     },
   ],
@@ -42,7 +42,7 @@ const DAILY_NOTES: Record<Lang, readonly Omit<DailyDeskRule, 'bestScore'>[]> = {
     },
     {
       id: 'note-03',
-      title: 'Competition Tip',
+      title: 'Score Tip',
       description: 'Playing on Hard difficulty awards a ×1.3 tactical score multiplier!',
     },
   ],

@@ -66,6 +66,8 @@ export class App implements OnInit {
   private engine: KaghazAfzarEngine | null = null;
   private renderer: KaghazAfzarRenderer | null = null;
   private wasPlayingBeforeModal = false;
+  private leaderboardRequestSeq = 0;
+  private saveRequestSeq = 0;
 
   protected readonly hud = signal<HudSnapshot | null>(null);
   protected readonly isPortraitMobile = signal(false);
@@ -122,23 +124,42 @@ export class App implements OnInit {
       const summary = this.engine.getMatchSummary();
       this.endSummary.set(summary);
       if (summary.mode === '1p') {
-        this.saveState.set({ status: 'saving', isNewRecord: false, source: 'local' });
-        void this.edgeService
-          .submitMatchScore(summary, this.playerName(), this.i18n.lang())
-          .then((res) => {
-            this.saveState.set({
-              status: res.saved ? 'saved' : 'error',
-              isNewRecord: res.isNewRecord,
-              source: res.source,
-            });
-            void this.edgeService
-              .fetchDailyDeskRule(this.i18n.lang())
-              .then((rule) => this.dailyNote.set(rule));
-          });
+        this.saveMatchSummary(summary);
       } else {
         this.saveState.set({ status: 'idle', isNewRecord: false, source: 'local' });
       }
     }
+  }
+
+  private saveMatchSummary(summary: MatchSummary): void {
+    const requestSeq = (this.saveRequestSeq ?? 0) + 1;
+    this.saveRequestSeq = requestSeq;
+    this.saveState.set({ status: 'saving', isNewRecord: false, source: 'local' });
+    void this.edgeService
+      .submitMatchScore(summary, this.playerName(), this.i18n.lang())
+      .then((res) => {
+        if (requestSeq !== this.saveRequestSeq || this.endSummary() !== summary) return;
+        this.saveState.set({
+          status: res.saved ? 'saved' : 'error',
+          isNewRecord: res.saved ? res.isNewRecord : false,
+          source: res.source,
+        });
+        void this.edgeService
+          .fetchDailyDeskRule(this.i18n.lang())
+          .then((rule) => this.dailyNote.set(rule));
+      })
+      .catch(() => {
+        if (requestSeq !== this.saveRequestSeq || this.endSummary() !== summary) return;
+        this.saveState.set({ status: 'error', isNewRecord: false, source: 'local' });
+      });
+  }
+
+  protected retrySaveScore(): void {
+    const summary = this.endSummary();
+    if (!summary || summary.mode !== '1p' || this.saveState()?.status !== 'error') {
+      return;
+    }
+    this.saveMatchSummary(summary);
   }
 
   private initGameLoop(): void {
@@ -216,6 +237,9 @@ export class App implements OnInit {
 
     const onVisibilityChange = (): void => {
       soundEngine.setBackgroundSuspended(document.hidden);
+      if (document.hidden && engine.status === 'playing') {
+        engine.setPaused(true);
+      }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -281,7 +305,7 @@ export class App implements OnInit {
       engine.triggerCommanderPower('player', engine.selectedLanes.player);
     }
 
-    // Player 2 (Red, Right) in 2P Offline Mode
+    // Player 2 (Red, Right) in 2P Local Mode
     if (engine.mode === '2p') {
       if (key === '7' || key === '۷' || key === 'j' || key === 'ت') engine.selectLane('enemy', 0);
       else if (key === '8' || key === '۸' || key === 'k' || key === 'ن') engine.selectLane('enemy', 1);
@@ -384,6 +408,8 @@ export class App implements OnInit {
     });
     // configureMatch synchronously refreshes the HUD with the previous match's status.
     this.endSummary.set(null);
+    this.saveRequestSeq = (this.saveRequestSeq ?? 0) + 1;
+    this.saveState.set({ status: 'idle', isNewRecord: false, source: 'local' });
     this.engine?.startMatch();
   }
 
@@ -393,6 +419,8 @@ export class App implements OnInit {
 
   protected backToMenu(): void {
     this.endSummary.set(null);
+    this.saveRequestSeq = (this.saveRequestSeq ?? 0) + 1;
+    this.saveState.set({ status: 'idle', isNewRecord: false, source: 'local' });
     this.showHelpModal.set(false);
     this.showLeaderboardModal.set(false);
     this.wasPlayingBeforeModal = false;
@@ -449,16 +477,29 @@ export class App implements OnInit {
   }
 
   protected loadLeaderboard(filter: Difficulty | 'all'): void {
+    const requestSeq = (this.leaderboardRequestSeq ?? 0) + 1;
+    this.leaderboardRequestSeq = requestSeq;
     this.leaderboardFilter.set(filter);
     this.leaderboardLoading.set(true);
-    void this.edgeService.fetchLeaderboard(filter).then((res) => {
-      this.leaderboardEntries.set(res.entries);
-      this.leaderboardSource.set(res.source);
-      this.leaderboardLoading.set(false);
-    });
+    void this.edgeService
+      .fetchLeaderboard(filter)
+      .then((res) => {
+        if (requestSeq !== this.leaderboardRequestSeq) return;
+        this.leaderboardEntries.set(res.entries);
+        this.leaderboardSource.set(res.source);
+        this.leaderboardLoading.set(false);
+      })
+      .catch(() => {
+        if (requestSeq !== this.leaderboardRequestSeq) return;
+        this.leaderboardEntries.set([]);
+        this.leaderboardSource.set('local');
+        this.leaderboardLoading.set(false);
+      });
   }
 
   protected closeLeaderboard(): void {
+    this.leaderboardRequestSeq = (this.leaderboardRequestSeq ?? 0) + 1;
+    this.leaderboardLoading.set(false);
     this.showLeaderboardModal.set(false);
     if (this.wasPlayingBeforeModal && this.engine?.status === 'paused') {
       this.wasPlayingBeforeModal = false;
