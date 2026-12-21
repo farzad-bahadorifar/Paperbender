@@ -10,7 +10,13 @@ permissions:
   contents: write
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
+
   build-apk:
+    needs: checks
     runs-on: ubuntu-latest
 
     steps:

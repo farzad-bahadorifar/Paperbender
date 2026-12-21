@@ -8,10 +8,8 @@ import {
 } from '../game/types';
 import { Lang } from './i18n.service';
 
-const STORAGE_KEY_HISTORY = 'kaghazafzar_history_v1';
-const STORAGE_KEY_BEST = 'kaghazafzar_best_v1';
-const STORAGE_KEY_LEADERBOARD = 'kaghazafzar_leaderboard_v2';
-const STORAGE_KEY_PLAYER_NAME = 'kaghazafzar_player_name_v1';
+import { playerNameStore, readScores, saveMatch } from './local-data';
+import { logger } from './logger';
 
 const DAILY_NOTES: Record<Lang, readonly Omit<DailyDeskRule, 'bestScore'>[]> = {
   fa: [
@@ -63,21 +61,11 @@ export class EdgeService {
   }
 
   getSavedPlayerName(): string {
-    try {
-      return localStorage.getItem(STORAGE_KEY_PLAYER_NAME) || '';
-    } catch {
-      return '';
-    }
+    return playerNameStore.get();
   }
 
   savePlayerName(name: string): void {
-    try {
-      const clean = name.trim().slice(0, 20);
-      if (clean) localStorage.setItem(STORAGE_KEY_PLAYER_NAME, clean);
-      else localStorage.removeItem(STORAGE_KEY_PLAYER_NAME);
-    } catch {
-      // Ignore storage errors
-    }
+    playerNameStore.set(name.trim().slice(0, 20));
   }
 
   private async fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = 2500): Promise<Response> {
@@ -91,8 +79,7 @@ export class EdgeService {
   }
 
   async fetchDailyDeskRule(lang: Lang = 'fa'): Promise<DailyDeskRule> {
-    const bestRaw = localStorage.getItem(STORAGE_KEY_BEST);
-    const localBest = bestRaw ? parseInt(bestRaw, 10) || 0 : 0;
+    const localBest = readScores()?.best ?? 0;
 
     const baseUrl = this.getEdgeBaseUrl();
     if (baseUrl && lang === 'fa') {
@@ -110,8 +97,9 @@ export class EdgeService {
             };
           }
         }
+        logger.warn('edge.daily_failed', res.status);
       } catch {
-        // Fallback to local rule
+        logger.warn('edge.daily_failed');
       }
     }
 
@@ -132,40 +120,8 @@ export class EdgeService {
   ): Promise<ScoreSubmissionResult> {
     const defaultNick = lang === 'en' ? 'Guest Commander' : 'فرمانده مهمان';
     const nickname = (playerName?.trim() || this.getSavedPlayerName() || defaultNick).slice(0, 20);
-    const prevBest = parseInt(localStorage.getItem(STORAGE_KEY_BEST) || '0', 10) || 0;
-    const isNewRecord = summary.tacticalScore > prevBest;
-    const localBest = isNewRecord ? summary.tacticalScore : prevBest;
-
-    try {
-      if (isNewRecord) {
-        localStorage.setItem(STORAGE_KEY_BEST, String(localBest));
-      }
-      const rawHistory = localStorage.getItem(STORAGE_KEY_HISTORY);
-      const history = rawHistory ? (JSON.parse(rawHistory) as unknown[]) : [];
-      history.unshift({ ...summary, playerName: nickname, timestamp: Date.now() });
-      localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history.slice(0, 20)));
-
-      const rawLb = localStorage.getItem(STORAGE_KEY_LEADERBOARD);
-      const allLb: Record<Difficulty, LeaderboardEntry[]> = rawLb
-        ? (JSON.parse(rawLb) as Record<Difficulty, LeaderboardEntry[]>)
-        : { easy: [], normal: [], hard: [] };
-
-      const bucket = allLb[summary.difficulty] ?? [];
-      bucket.push({
-        playerName: nickname,
-        commanderId: summary.commanderId,
-        difficulty: summary.difficulty,
-        score: summary.tacticalScore,
-        durationSeconds: summary.durationSeconds,
-        createdAt: Date.now(),
-      });
-      bucket.sort((a, b) => b.score - a.score);
-      allLb[summary.difficulty] = bucket.slice(0, 15);
-      localStorage.setItem(STORAGE_KEY_LEADERBOARD, JSON.stringify(allLb));
-    } catch {
-      // Ignore storage quota errors
-    }
-
+    const local = saveMatch(summary, nickname);
+    const { bestScore: localBest, isNewRecord } = local;
     const baseUrl = this.getEdgeBaseUrl();
     if (baseUrl) {
       try {
@@ -176,6 +132,10 @@ export class EdgeService {
         });
         if (res.ok) {
           const data = (await res.json()) as Partial<ScoreSubmissionResult>;
+          if (data.saved !== true) {
+            logger.warn('edge.score_failed', res.status);
+            return { ...local, source: 'local' };
+          }
           return {
             saved: true,
             isNewRecord: data.isNewRecord ?? isNewRecord,
@@ -183,12 +143,13 @@ export class EdgeService {
             source: 'edge',
           };
         }
+        logger.warn('edge.score_failed', res.status);
       } catch {
-        // Fallback to local
+        logger.warn('edge.score_failed');
       }
     }
 
-    return { saved: true, isNewRecord, bestScore: localBest, source: 'local' };
+    return { ...local, source: 'local' };
   }
 
   async fetchLeaderboard(
@@ -203,24 +164,17 @@ export class EdgeService {
           const entries = (await res.json()) as LeaderboardEntry[];
           return { entries, source: 'edge' };
         }
+        logger.warn('edge.leaderboard_failed', res.status);
       } catch {
-        // Fallback to local
+        logger.warn('edge.leaderboard_failed');
       }
     }
 
-    try {
-      const rawLb = localStorage.getItem(STORAGE_KEY_LEADERBOARD);
-      if (!rawLb) return { entries: [], source: 'local' };
-      const allLb = JSON.parse(rawLb) as Record<Difficulty, LeaderboardEntry[]>;
-      if (difficulty === 'all') {
-        const merged = [...(allLb.easy ?? []), ...(allLb.normal ?? []), ...(allLb.hard ?? [])]
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 20);
-        return { entries: merged, source: 'local' };
-      }
-      return { entries: allLb[difficulty] ?? [], source: 'local' };
-    } catch {
-      return { entries: [], source: 'local' };
-    }
+    const board = readScores()?.leaderboard;
+    if (!board) return { entries: [], source: 'local' };
+    const entries = difficulty === 'all'
+      ? [...board.easy, ...board.normal, ...board.hard].sort((a, b) => b.score - a.score).slice(0, 20)
+      : board[difficulty].slice(0, 15);
+    return { entries, source: 'local' };
   }
 }

@@ -4,7 +4,7 @@ import { toPersianDigits } from '../game/utils';
 
 export type Lang = 'fa' | 'en';
 
-const STORAGE_KEY_LANG = 'kaghazafzar_lang_v1';
+import { languageStore } from './local-data';
 
 interface Translations {
   title: string;
@@ -67,6 +67,7 @@ interface Translations {
   endNewRecord: string;
   endSavedEdge: string;
   endSavedLocal: string;
+  endSaveFailed: string;
   endP1Win: string;
   endP2Win: string;
   endVictory: string;
@@ -156,6 +157,7 @@ const DICT: Record<Lang, Translations> = {
     endNewRecord: 'رکورد جدید ثبت شد!',
     endSavedEdge: 'در لبه آروان ثبت شد',
     endSavedLocal: 'امتیاز ذخیره شد',
+    endSaveFailed: 'ذخیره امتیاز تأیید نشد',
     endP1Win: 'پیروزی بازیکن ۱ (آبی)!',
     endP2Win: 'پیروزی بازیکن ۲ (قرمز)!',
     endVictory: 'پیروزی گردان!',
@@ -243,6 +245,7 @@ const DICT: Record<Lang, Translations> = {
     endNewRecord: 'New High Score!',
     endSavedEdge: 'Verified on Arvan Edge',
     endSavedLocal: 'Score Saved',
+    endSaveFailed: 'Could not confirm score was saved',
     endP1Win: 'Player 1 (Blue) Wins!',
     endP2Win: 'Player 2 (Red) Wins!',
     endVictory: 'Victory on the Desk!',
@@ -368,21 +371,12 @@ export class I18nService {
   readonly t = computed(() => DICT[this.lang()]);
 
   private readInitialLang(): Lang {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_LANG);
-      return saved === 'en' ? 'en' : 'fa';
-    } catch {
-      return 'fa';
-    }
+    return languageStore.get() === 'en' ? 'en' : 'fa';
   }
 
   setLang(lang: Lang): void {
     this.lang.set(lang);
-    try {
-      localStorage.setItem(STORAGE_KEY_LANG, lang);
-    } catch {
-      // Ignore storage error
-    }
+    languageStore.set(lang);
     this.syncDocumentMeta();
   }
 

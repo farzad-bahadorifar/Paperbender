@@ -1,6 +1,6 @@
 export type MusicMood = 'calm' | 'battle';
 
-const STORAGE_KEY_MUTED = 'paperbender_muted';
+import { mutedStore } from '../services/local-data';
 const BGM_BASE_VOLUME = 0.28;
 const BGM_PAUSED_VOLUME = 0.12;
 const CROSSFADE_SEC = 1.5;
@@ -56,11 +56,7 @@ class PaperSoundEngine {
   private fallbackFadeRafId: number | null = null;
 
   constructor() {
-    try {
-      this.muted = typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY_MUTED) === 'true';
-    } catch {
-      this.muted = false;
-    }
+    this.muted = mutedStore.get();
   }
 
   isMuted(): boolean {
@@ -295,13 +291,7 @@ class PaperSoundEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY_MUTED, String(muted));
-      }
-    } catch {
-      // Ignore storage errors in restricted modes
-    }
+    mutedStore.set(muted);
     this.updateMasterMuteState();
   }
 

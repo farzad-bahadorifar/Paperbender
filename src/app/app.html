@@ -379,6 +379,8 @@
               {{ i18n.t().end2pTitle }}
             } @else if (saveState().status === 'saving') {
               {{ i18n.t().endSaving }}
+            } @else if (saveState().status === 'error') {
+              {{ i18n.t().endSaveFailed }}
             } @else if (saveState().isNewRecord) {
               {{ i18n.t().endNewRecord }}
             } @else if (saveState().source === 'edge') {

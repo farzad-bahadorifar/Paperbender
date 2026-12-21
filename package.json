@@ -7,7 +7,8 @@
     "build": "ng build",
     "build:edge": "npm run build -- --configuration production && node scripts/build-arvan-worker.mjs",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "node --import tsx --test \"tests/*.test.mjs\"",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit"
   },
   "prettier": {
     "printWidth": 100,
@@ -40,6 +41,7 @@
     "@tailwindcss/postcss": "^4.1.12",
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.12",
+    "tsx": "^4.23.16",
     "typescript": "~5.9.2"
   }
 }

@@ -360,7 +360,6 @@ export class App implements OnInit {
   }
 
   protected startMatch(): void {
-    this.endSummary.set(null);
     this.showHelpModal.set(false);
     this.showLeaderboardModal.set(false);
     this.wasPlayingBeforeModal = false;
@@ -383,6 +382,8 @@ export class App implements OnInit {
       p1Commander: this.p1Commander(),
       p2Commander: this.p2Commander(),
     });
+    // configureMatch synchronously refreshes the HUD with the previous match's status.
+    this.endSummary.set(null);
     this.engine?.startMatch();
   }
 
